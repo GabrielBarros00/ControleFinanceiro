@@ -10,7 +10,7 @@ x-log-rotativo: &log_rotativo
 
 services:
   db:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     logging: *log_rotativo
     # Teto de MEMÓRIA por serviço (auditoria 2026-09-26, O2): sem ele um
