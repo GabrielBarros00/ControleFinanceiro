@@ -135,7 +135,7 @@ PESSOA; transação, divisão, acerto, categoria e anexo são do WORKSPACE.
 ## Autenticação e sessão
 
 - **Access token** (JWT, ~30 min) e **refresh token** (JWT, ~7 dias) em **cookies HttpOnly** — o front nunca vê os tokens.
-- **Refresh persistido** (`RefreshSession`, `jti` + `family_id`): cada refresh **rotaciona** o token; reapresentar um token já rotacionado é tratado como roubo e **revoga a família inteira**; logout revoga a sessão (ADR 0013).
+- **Refresh persistido** (`RefreshSession`, `jti` + `family_id`): cada refresh **rotaciona** o token; reapresentar um token já rotacionado é tratado como roubo e **revoga a família inteira**; logout revoga a família e corta na hora o access token (`sid`) e os WebSockets dela (ADRs 0013 e 0045).
 - **Google OAuth** por vínculo de e-mail; **reset de senha** por token com fingerprint do hash (uso único).
 - **Posse do e-mail** (ADR 0044): `User.email_verified_at`. Sem ela, o aviso de convite não leva o token, e o login do Google assume a conta de quem a criou.
 - **RBAC**: `role_level` (viewer < member < admin < owner) via `deps.require_role`; o backend é sempre a autoridade, o frontend apenas esconde ações que dariam 403.

@@ -66,6 +66,11 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
   sem permanecer esmaecidos enquanto já estão habilitados.
 - O componente das conversas com IA foi reconstruído com as dependências novas.
 
+### Sair da conta vale na hora
+
+- Sair, trocar a senha ou ter a conta desativada encerra o acesso imediatamente, também
+  nas telas que já estavam abertas. Antes, um cookie copiado valia por até 30 minutos.
+
 ### Agentes de IA conectam à sua conta (MCP)
 
 Dá para usar o app conversando: "quanto gastei com alimentação este mês?",

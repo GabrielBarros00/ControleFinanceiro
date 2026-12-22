@@ -38,7 +38,7 @@ from app.core.security import (
     get_password_hash,
     spend_dummy_verification,
 )
-from app.core.jwt import create_access_token, create_purpose_token, decode_token
+from app.core.jwt import create_purpose_token, decode_token
 from app.core.cookies import (
     set_auth_cookies,
     clear_auth_cookies,
@@ -50,6 +50,8 @@ from app.services.session_service import (
     rotate_session,
     revoke_session,
     revoke_all_user_sessions,
+    access_da_sessao,
+    sessao_viva,
     SessionError,
 )
 from app.core.context import set_current_user_id
@@ -321,17 +323,28 @@ async def get_current_user(
         if user_id_str is None:
             raise ValueError("Token sem sub")
         user_id = int(user_id_str)
+        sid = payload.get("sid")
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token inválido ou expirado"
         )
     
-    user = await run_in_threadpool(db.get, User, user_id)
+    # As duas leituras na mesma ida ao pool de threads.
+    user, viva = await run_in_threadpool(
+        lambda: (db.get(User, user_id), sessao_viva(db, user_id, sid))
+    )
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Usuário não encontrado"
+        )
+    # Saiu, trocou a senha ou teve a sessão revogada: o cookie copiado não vale mais,
+    # nem pelos minutos que faltam para o token vencer (ADR 0045).
+    if not viva:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sessão encerrada"
         )
     # Conta desativada/excluída perde acesso imediatamente (não espera o token expirar)
     if user.deleted_at is not None or not user.is_active:
@@ -632,8 +645,8 @@ def login(
         user.password_hash = upgraded_hash
         db.add(user)
 
-    access_token = create_access_token(data={"sub": str(user.id)})
     refresh_token = start_session(db, user.id)  # sessão persistida (SEC-004)
+    access_token = access_da_sessao(refresh_token)
 
     set_auth_cookies(response, access_token, refresh_token)
     # log_action commita a sessão (a RefreshSession recém-criada persiste junto)
@@ -840,7 +853,7 @@ def logout(
     refresh_token: Optional[str] = Cookie(None),
 ):
     # Revoga a sessão de refresh (SEC-004): o token copiado deixa de valer
-    revoke_session(db, refresh_token)
+    revoke_session(db, refresh_token, access_token)
     db.commit()
     # Auditoria de logout (best-effort: cookie pode já estar expirado)
     try:
@@ -886,7 +899,7 @@ def refresh_session(
             detail="Sessão expirada"
         )
 
-    new_access = create_access_token(data={"sub": str(user.id)})
+    new_access = access_da_sessao(new_refresh)
     set_auth_cookies(response, new_access, new_refresh)
     db.commit()
     return {"message": "Sessão renovada"}
@@ -929,8 +942,8 @@ def change_password(
     # continuaria agindo em nome da pessoa depois de ela "trocar a senha por
     # segurança". Reconectar é um clique no cliente de IA (ADR 0035).
     revoke_all_user_grants(db, current_user.id, "password_change")
-    new_access = create_access_token(data={"sub": str(current_user.id)})
     new_refresh = start_session(db, current_user.id)
+    new_access = access_da_sessao(new_refresh)
     set_auth_cookies(response, new_access, new_refresh)
 
     db.commit()
@@ -1229,8 +1242,8 @@ def google_callback(
     redirect = RedirectResponse(
         f"{settings.FRONTEND_URL.rstrip('/')}{destino}" if destino else settings.FRONTEND_URL
     )
-    access_token = create_access_token(data={"sub": str(user.id)})
     refresh_token = start_session(db, user.id)  # sessão persistida (SEC-004)
+    access_token = access_da_sessao(refresh_token)
     set_auth_cookies(redirect, access_token, refresh_token)
     clear_oauth_state_cookie(redirect)  # nonce é de uso único
     AuditService.log_action(db, ActionType.login, user_id=user.id, resource_type="User", resource_id=user.id)

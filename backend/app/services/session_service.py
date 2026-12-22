@@ -6,8 +6,9 @@ from typing import Optional, Tuple
 from sqlmodel import Session, select
 
 from app.core.config import settings
-from app.core.jwt import create_refresh_token, decode_token
+from app.core.jwt import create_access_token, create_refresh_token, decode_token
 from app.models.refresh_session import RefreshSession
+from app.services.event_service import encerra_sockets
 
 
 class SessionError(Exception):
@@ -70,6 +71,30 @@ def start_session(db: Session, user_id: int) -> str:
     return _new_refresh(db, user_id, uuid.uuid4().hex)
 
 
+def access_da_sessao(refresh_token: str) -> str:
+    """O access token da MESMA sessão do refresh: `sid` é a família (ADR 0045)."""
+    payload = decode_token(refresh_token)
+    return create_access_token(data={"sub": payload["sub"], "sid": payload["family"]})
+
+
+def sessao_viva(db: Session, user_id: int, sid: Optional[str]) -> bool:
+    """A sessão deste access token ainda vale? É o que faz o logout cortar na hora.
+
+    A rotação sempre deixa uma linha viva na família; o logout, a troca de senha e a
+    desativação não deixam nenhuma. Token sem `sid` é de antes do ADR 0045 e vence
+    sozinho em `ACCESS_TOKEN_EXPIRES_MINUTES`.
+    """
+    if sid is None:
+        return True
+    return db.exec(
+        select(RefreshSession.id).where(
+            RefreshSession.family_id == sid,
+            RefreshSession.user_id == user_id,
+            RefreshSession.revoked_at.is_(None),
+        ).limit(1)
+    ).first() is not None
+
+
 def _revoke_family(db: Session, family_id: str) -> None:
     for s in db.exec(
         select(RefreshSession).where(
@@ -79,6 +104,7 @@ def _revoke_family(db: Session, family_id: str) -> None:
     ).all():
         s.revoked_at = datetime.now(UTC)
         db.add(s)
+        encerra_sockets(db, s.user_id, family_id)
 
 
 def rotate_session(db: Session, refresh_token: str) -> Tuple[int, str]:
@@ -161,6 +187,7 @@ def revoke_all_user_sessions(db: Session, user_id: int) -> int:
         s.revoked_at = now
         db.add(s)
         revoked += 1
+    encerra_sockets(db, user_id)
     return revoked
 
 
@@ -179,21 +206,25 @@ def purge_expired_sessions(db: Session, older_than_days: int = 30) -> int:
     return len(rows)
 
 
-def revoke_session(db: Session, refresh_token: Optional[str]) -> None:
-    """Logout: revoga a sessão do token (best-effort — cookie pode estar velho)."""
-    if not refresh_token:
-        return
-    try:
-        payload = decode_token(refresh_token)
-        # Confere o tipo: um access token apresentado aqui não deve revogar nada
-        if payload.get("token_type") != "refresh":
-            return
-        jti = payload.get("jti")
-    except Exception:
-        return
-    if not jti:
-        return
-    session = db.exec(select(RefreshSession).where(RefreshSession.jti == jti)).first()
-    if session and session.revoked_at is None:
-        session.revoked_at = datetime.now(UTC)
-        db.add(session)
+def revoke_session(
+    db: Session, refresh_token: Optional[str], access_token: Optional[str] = None
+) -> None:
+    """Logout: revoga a família inteira da sessão (best-effort: cookie pode estar velho).
+
+    A família, e não só o `jti` do cookie: com um cookie já girado, a sucessora
+    continuaria viva, e com ela o access token. O access serve de segunda via, para
+    quem chega ao logout sem o refresh.
+    """
+    familias = set()
+    for token, tipo, campo in ((refresh_token, "refresh", "family"), (access_token, "access", "sid")):
+        if not token:
+            continue
+        try:
+            payload = decode_token(token)
+        except Exception:
+            continue
+        # Confere o tipo: um token trocado de lugar não deve revogar nada
+        if payload.get("token_type") == tipo and payload.get(campo):
+            familias.add(payload[campo])
+    for familia in familias:
+        _revoke_family(db, familia)
