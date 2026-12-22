@@ -193,4 +193,21 @@ describe('Contas a pagar — confirmar o pagamento', () => {
     fireEvent.click(screen.getByLabelText(/Marcar Luz .* como paga/));
     expect(screen.getByText('1 conta selecionada')).toBeInTheDocument();
   });
+
+  it('desenha uma lista longa em partes, contando a lista inteira', () => {
+    const muitas = Array.from({ length: 120 }, (_, i) => ({
+      ...CONTAS.entries![0], transaction_id: 1000 + i, title: `Conta ${i}`,
+    }));
+    render(
+      <PayablesList
+        payables={{ ...CONTAS, entries: muitas }} isLoading={false} isError={false} onRetry={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('120 contas')).toBeInTheDocument();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(50);
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar mais (70 restantes)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar mais (20 restantes)' }));
+    expect(screen.getAllByRole('checkbox')).toHaveLength(120);
+    expect(screen.queryByRole('button', { name: /Mostrar mais/ })).not.toBeInTheDocument();
+  });
 });

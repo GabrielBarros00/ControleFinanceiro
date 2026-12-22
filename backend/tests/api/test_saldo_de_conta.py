@@ -278,6 +278,30 @@ def test_ajuste_vira_linha_datada_e_nao_reescreve_o_passado(cena):
     assert Decimal(extrato["entries"][-1]["running_balance"]) == Decimal("1078.47")
 
 
+def test_extrato_em_paginas_vem_do_mais_recente_com_o_mesmo_saldo(cena):
+    conta = _conta(cena)
+    _abre(cena, conta["id"], "1000.00")
+    for valor in ("1010.00", "1020.00", "1030.00"):
+        client.post(
+            f"/api/v1/me/payment-accounts/{conta['id']}/adjustment",
+            json={"real_balance": valor, "occurred_on": HOJE.isoformat()}, headers=cena["headers"],
+        )
+
+    def _pede(**params):
+        r = client.get(f"/api/v1/me/payment-accounts/{conta['id']}/statement",
+                       params=params, headers=cena["headers"])
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    inteiro = _pede()
+    assert inteiro["total"] == len(inteiro["entries"]) == 4
+    paginas = [_pede(limit=3), _pede(limit=3, offset=3)]
+    assert [len(p["entries"]) for p in paginas] == [3, 1]
+    assert paginas[0]["entries"] + paginas[1]["entries"] == inteiro["entries"][::-1]
+    # O topo não muda com a página: é o saldo da conta, não o das linhas exibidas.
+    assert {(p["balance"], p["total"]) for p in paginas} == {(inteiro["balance"], 4)}
+
+
 # ---------------------------------------------------------------------------
 # 3. Transferência
 
