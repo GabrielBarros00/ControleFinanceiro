@@ -40,6 +40,15 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
   sem permanecer esmaecidos enquanto já estão habilitados.
 - O componente das conversas com IA foi reconstruído com as dependências novas.
 
+### Limites de conta e notificações
+
+- Quem erra a senha de outra pessoa muitas vezes não a deixa mais do lado de fora: o
+  navegador em que ela já entrou tem a própria cota de tentativas.
+- Senhas novas precisam de 8 caracteres. As atuais continuam valendo.
+- Trocar a senha também tem limite de tentativas.
+- O login e a recuperação de senha não revelam mais quem tem conta.
+- O servidor só envia notificações para endereços públicos de serviços de push.
+
 ### Agentes de IA conectam à sua conta (MCP)
 
 Dá para usar o app conversando: "quanto gastei com alimentação este mês?",
