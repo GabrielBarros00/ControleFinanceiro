@@ -55,16 +55,14 @@ test.describe('Troca de workspace: janela do handshake', () => {
 
     // A compartilha o workspace com B (convite exige aceite desde o E15)
     await contextA.request.put(`${API}/workspaces/${wsA.id}`, { data: { name: sharedWsName } });
+    // Por link: conta recém-criada não recebe no app o token do convite por e-mail (ADR 0044).
+    const convite = await contextA.request.post(`${API}/workspaces/${wsA.id}/invites/link`, {
+      data: { role: 'member' },
+    });
+    expect(convite.ok(), await convite.text()).toBeTruthy();
+    const { token } = await convite.json();
     expect(
-      (await contextA.request.post(`${API}/workspaces/${wsA.id}/invites`, {
-        data: { email: userB.email, role: 'member' },
-      })).ok(),
-    ).toBeTruthy();
-    const avisos = await (await contextB.request.get(`${API}/notifications`)).json();
-    const convite = avisos.items.find((n: { invite_token?: string }) => n.invite_token);
-    expect(convite, 'B recebeu a notificação do convite').toBeTruthy();
-    expect(
-      (await contextB.request.post(`${API}/invites/accept/${convite.invite_token}`)).ok(),
+      (await contextB.request.post(`${API}/invites/accept/${token}`)).ok(),
     ).toBeTruthy();
 
     // A paga e RATEIA com B: B entrou como `member` + `involved_only` (ADR 0018),

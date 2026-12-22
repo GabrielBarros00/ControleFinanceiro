@@ -31,6 +31,14 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
 - Backend e verificações de integração passam para Python 3.15, com compilado
   regenerado nessa plataforma e dependências nativas compatíveis.
 
+### Convites e contas com e-mail de outra pessoa
+
+- Quem se cadastra com um e-mail precisa provar que ele é seu para aceitar, dentro do
+  app, os convites enviados a esse endereço. Abrir o link recebido no e-mail basta.
+  Contas que já existem não mudam.
+- Entrar com o Google num e-mail cadastrado por outra pessoa devolve a conta ao dono:
+  a senha e as sessões anteriores deixam de valer.
+
 ### Dependências e verificações de integração atualizadas
 
 - Atualizadas as dependências do backend e do frontend, incluindo as correções

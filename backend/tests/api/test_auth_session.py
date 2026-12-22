@@ -1,5 +1,5 @@
 import pytest
-from datetime import timedelta
+from datetime import datetime, timedelta, UTC
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
@@ -256,7 +256,7 @@ def test_google_callback_existing_user_logs_in(
     _make_user(db_session, email="link@example.com")
     monkeypatch.setattr(
         auth_module, "_fetch_google_user",
-        lambda code: {"email": "link@example.com", "name": "X"}
+        lambda code: {"email": "link@example.com", "name": "X", "email_verified": True}
     )
     client.cookies.clear()
     res = client.get(
@@ -392,3 +392,90 @@ def test_google_nao_vira_open_redirect(destino, db_session: Session, override_ge
     state = parse_qs(urlsplit(ida.headers["location"]).query)["state"][0]
     volta = client.get(f"/api/v1/auth/google/callback?code=x&state={state}", follow_redirects=False)
     assert volta.headers["location"] == settings.FRONTEND_URL
+
+
+def test_google_recusa_email_sem_confirmacao_explicita(
+    db_session: Session, override_get_session, google_configured, monkeypatch
+):
+    monkeypatch.setattr(auth_module, "_fetch_google_user", lambda code: {"email": "sem@example.com"})
+    client.cookies.clear()
+    res = client.get(f"/api/v1/auth/google/callback?code=x&state={_oauth_state()}", follow_redirects=False)
+    assert "error=google_email_nao_verificado" in res.headers["location"]
+
+
+def test_google_tira_a_conta_de_quem_se_cadastrou_com_o_email_alheio(
+    db_session: Session, override_get_session, google_configured, monkeypatch
+):
+    """Alguém cadastra o e-mail da vítima com a própria senha. Quando a vítima entra
+    pelo Google, a senha e a sessão de quem cadastrou deixam de valer (ADR 0044)."""
+    client.cookies.clear()
+    dados = {"name": "Intruso", "email": "vitima@example.com", "password": "senha-do-intruso"}
+    assert client.post("/api/v1/auth/register", json=dados).status_code == 200
+    credencial = {"email": dados["email"], "password": dados["password"]}
+    login = client.post("/api/v1/auth/login", json=credencial)
+    assert login.status_code == 200
+    refresh_do_intruso = login.cookies["refresh_token"]
+
+    monkeypatch.setattr(
+        auth_module, "_fetch_google_user",
+        lambda code: {"email": "vitima@example.com", "name": "Vítima", "email_verified": True},
+    )
+    client.cookies.clear()
+    res = client.get(f"/api/v1/auth/google/callback?code=x&state={_oauth_state()}", follow_redirects=False)
+    assert "access_token" in res.cookies
+
+    client.cookies.clear()
+    assert client.post("/api/v1/auth/login", json=credencial).status_code == 401
+    client.cookies.set("refresh_token", refresh_do_intruso)
+    assert client.post("/api/v1/auth/refresh").status_code == 401
+    client.cookies.clear()
+
+
+def test_google_preserva_a_senha_de_conta_com_email_provado(
+    db_session: Session, override_get_session, google_configured, monkeypatch
+):
+    user = _make_user(db_session, email="dona@example.com")
+    user.email_verified_at = user.created_at
+    db_session.commit()
+    senha = user.password_hash
+    monkeypatch.setattr(
+        auth_module, "_fetch_google_user",
+        lambda code: {"email": "dona@example.com", "email_verified": True},
+    )
+    client.cookies.clear()
+    client.get(f"/api/v1/auth/google/callback?code=x&state={_oauth_state()}", follow_redirects=False)
+    db_session.refresh(user)
+    assert user.password_hash == senha
+
+
+def test_redefinir_a_senha_prova_a_posse_e_libera_os_convites(
+    db_session: Session, override_get_session, monkeypatch
+):
+    from app.models.notification import Notification, NotificationType
+    from app.models.workspace import WorkspaceInvite, WorkspaceRole
+
+    user = _make_user(db_session, email="prova@example.com")
+    ws = Workspace(name="Casa")
+    db_session.add(ws)
+    db_session.flush()
+    convite = WorkspaceInvite(
+        workspace_id=ws.id, email=user.email, role=WorkspaceRole.member,
+        expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+    aviso = Notification(
+        user_id=user.id, type=NotificationType.workspace_invite, title="Convite", workspace_id=ws.id,
+    )
+    db_session.add_all([convite, aviso])
+    db_session.commit()
+
+    links = []
+    monkeypatch.setattr(auth_module.EmailService, "send_password_reset", lambda para, link: links.append(link))
+    client.post("/api/v1/auth/forgot-password", json={"email": user.email})
+    res = client.post("/api/v1/auth/reset-password", json={
+        "token": links[0].split("token=")[1], "new_password": "outra-senha-1",
+    })
+    assert res.status_code == 200
+    db_session.refresh(user)
+    db_session.refresh(aviso)
+    assert user.email_verified_at is not None
+    assert aviso.invite_token == convite.token
