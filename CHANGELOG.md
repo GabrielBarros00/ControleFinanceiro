@@ -74,6 +74,11 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
   sem permanecer esmaecidos enquanto já estão habilitados.
 - O componente das conversas com IA foi reconstruído com as dependências novas.
 
+### Relatórios mais rápidos
+
+- O relatório pessoal lê o período inteiro de uma vez, em vez de repetir as mesmas
+  consultas para cada mês. Os valores não mudam.
+
 ### Limites de conta e notificações
 
 - Quem erra a senha de outra pessoa muitas vezes não a deixa mais do lado de fora: o

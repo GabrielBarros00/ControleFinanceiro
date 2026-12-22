@@ -33,9 +33,10 @@ no rateio da viagem não é o mesmo que estar quitado: são pessoas e acordos
 diferentes. Os saldos são agrupados POR workspace, e o total é informativo.
 """
 import calendar
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from sqlmodel import Session, func, select
 
@@ -51,11 +52,25 @@ from app.models.financing import AmortizationInstallment, Financing, FinancingSt
 from app.models.income import Income
 from app.models.transaction import Transaction, TransactionPayer, TransactionSplit
 from app.models.user import User
-from app.services.cashflow_service import CashFlowService
+from app.models.workspace import Workspace
+from app.services.cashflow_service import CashFlowService, CashMovement
 from app.services.credit_card_service import CreditCardService
 from app.services.debt_service import DebtService
 from app.services.money_conversion import ZERO, ConversorPorData, converte
 from app.services.payables_service import PayablesService
+
+
+@dataclass
+class _Periodo:
+    """O que a visão lê do banco para um ou mais meses, já separado por mês."""
+
+    workspaces: List[Workspace]
+    moeda_base: Dict[int, str]
+    movimentos: Dict[str, List[CashMovement]]
+    renda: Dict[str, Tuple[Decimal, int]]
+    #: (workspace, mês, moeda) → soma. Só a moeda-base da casa entra na conta.
+    consumo: Dict[Tuple[int, str, str], Decimal]
+    adiantado: Dict[Tuple[int, str, str], Decimal]
 
 
 class OverviewService:
@@ -163,8 +178,8 @@ class OverviewService:
     @staticmethod
     def _renda_de_competencia(
         db: Session, user_id: int, destino: str, inicio: datetime, fim: datetime
-    ) -> tuple:
-        """Renda DO MÊS na moeda de destino: `(total, quantas ficaram de fora)`.
+    ) -> Dict[str, Tuple[Decimal, int]]:
+        """Renda de cada MÊS na moeda de destino: `{mês: (total, quantas ficaram de fora)}`.
 
         Competência, não caixa (ADR 0034): entra tudo que era para entrar no mês,
         recebido ou não. Cancelada não entra — a pessoa já disse que não vem.
@@ -185,15 +200,63 @@ class OverviewService:
             .where(Income.received_at <= fim)
         ).all()
         conv = ConversorPorData(db, destino)
-        total = ZERO
-        excluidas = 0
+        por_mes: Dict[str, Tuple[Decimal, int]] = {}
         for valor, moeda, quando in linhas:
-            convertido = conv(valor or ZERO, moeda, local_day(quando))
+            dia = local_day(quando)
+            total, excluidas = por_mes.get(month_key(dia), (ZERO, 0))
+            convertido = conv(valor or ZERO, moeda, dia)
             if convertido is None:
                 excluidas += 1
             else:
                 total += convertido
-        return total, excluidas
+            por_mes[month_key(dia)] = (total, excluidas)
+        return por_mes
+
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _ler_periodo(
+        db: Session, user_id: int, destino: str, inicio: datetime, fim: datetime, meses: List[str]
+    ) -> _Periodo:
+        """Tudo que `get_overview` lê do banco e que depende do mês, de uma vez.
+
+        Um relatório de 6 meses fazia as mesmas 11 consultas seis vezes. O mês de cada
+        linha é o do dia LOCAL, a mesma fronteira de `month_bounds_utc`.
+        """
+        workspaces = workspaces_do_usuario(db, user_id)
+
+        def _somas(origem, coluna) -> Dict[Tuple[int, str, str], Decimal]:
+            return {
+                (ws_id, mes, moeda): total
+                for ws_id, mes, moeda, total in db.exec(
+                    select(
+                        Transaction.workspace_id, Transaction.billing_month,
+                        Transaction.currency, func.sum(coluna),
+                    )
+                    .select_from(origem)
+                    .join(Transaction, Transaction.id == origem.transaction_id)
+                    .where(Transaction.workspace_id.in_([ws.id for ws in workspaces]))
+                    .where(Transaction.billing_month.in_(meses))
+                    .where(Transaction.deleted_at.is_(None))
+                    .where(Transaction.status.in_(REALIZED_STATUSES))
+                    .where(origem.user_id == user_id)
+                    .group_by(
+                        Transaction.workspace_id, Transaction.billing_month, Transaction.currency
+                    )
+                ).all()
+            }
+
+        movimentos: Dict[str, List[CashMovement]] = {}
+        for mov in CashFlowService.list_movements(db, user_id, destino, inicio, fim):
+            movimentos.setdefault(month_key(mov.occurred_on), []).append(mov)
+
+        return _Periodo(
+            workspaces=workspaces,
+            moeda_base={ws.id: workspace_base_currency(db, ws.id) for ws in workspaces},
+            movimentos=movimentos,
+            renda=OverviewService._renda_de_competencia(db, user_id, destino, inicio, fim),
+            consumo=_somas(TransactionSplit, TransactionSplit.computed_amount),
+            adiantado=_somas(TransactionPayer, TransactionPayer.amount),
+        )
 
     # ------------------------------------------------------------------
     @staticmethod
@@ -204,6 +267,7 @@ class OverviewService:
         currency: Optional[str] = None,
         *,
         com_acertos: bool = True,
+        periodo: Optional[_Periodo] = None,
     ) -> Dict[str, Any]:
         """O mês da PESSOA, somando todos os workspaces dela.
 
@@ -225,10 +289,13 @@ class OverviewService:
         # São Paulo — gravada como 01/08 01:00Z.
         inicio, fim = month_bounds_utc(primeiro)
 
-        workspaces = workspaces_do_usuario(db, user_id)
+        # `get_series` já leu o período inteiro; o mês avulso é um período de um mês.
+        periodo = periodo or OverviewService._ler_periodo(
+            db, user_id, destino, inicio, fim, [mes]
+        )
 
         # --- Caixa efetivo (ADR 0022) ------------------------------------------
-        fluxo = CashFlowService.get_month(db, user_id, target_month, destino, inicio, fim)
+        fluxo = CashFlowService.agrega(periodo.movimentos.get(mes, []))
         excluidos = fluxo["excluded_foreign_count"]
 
         # --- Renda por COMPETÊNCIA (ADR 0034) ----------------------------------
@@ -241,9 +308,7 @@ class OverviewService:
         # Aqui `income` é a renda DO MÊS — recebida ou ainda prevista, cancelada
         # não —, o mesmo recorte da tela de Rendas. Quanto de fato entrou continua
         # respondido, e agora só, por `cash_in_breakdown.income`.
-        renda_total, renda_excluida = OverviewService._renda_de_competencia(
-            db, user_id, destino, inicio, fim
-        )
+        renda_total, renda_excluida = periodo.renda.get(mes, (ZERO, 0))
         excluidos += renda_excluida
 
         # --- Consumo, adiantamento e acertos, workspace a workspace ------------
@@ -253,19 +318,10 @@ class OverviewService:
         a_pagar_total = ZERO
         a_receber_total = ZERO
 
-        for ws in workspaces:
-            base = workspace_base_currency(db, ws.id)
+        for ws in periodo.workspaces:
+            base = periodo.moeda_base[ws.id]
 
-            consumo = db.exec(
-                select(func.coalesce(func.sum(TransactionSplit.computed_amount), 0))
-                .join(Transaction, Transaction.id == TransactionSplit.transaction_id)
-                .where(Transaction.workspace_id == ws.id)
-                .where(Transaction.billing_month == mes)
-                .where(Transaction.deleted_at.is_(None))
-                .where(Transaction.status.in_(REALIZED_STATUSES))
-                .where(Transaction.currency == base)
-                .where(TransactionSplit.user_id == user_id)
-            ).one() or ZERO
+            consumo = periodo.consumo.get((ws.id, mes, base), ZERO)
 
             # ADIANTADO NOS LANÇAMENTOS — o que eu assumi nas despesas desta casa.
             # Sem ele não dá para dizer "consumi 300 mas paguei 500, tenho 200 a
@@ -278,16 +334,7 @@ class OverviewService:
             # assumiu o quê, não sobre quando o dinheiro saiu —, e por isso é o que
             # fecha `to_pay`/`to_receive` por workspace. O caixa de verdade é
             # global e vem do `CashFlowService`.
-            adiantado = db.exec(
-                select(func.coalesce(func.sum(TransactionPayer.amount), 0))
-                .join(Transaction, Transaction.id == TransactionPayer.transaction_id)
-                .where(Transaction.workspace_id == ws.id)
-                .where(Transaction.billing_month == mes)
-                .where(Transaction.deleted_at.is_(None))
-                .where(Transaction.status.in_(REALIZED_STATUSES))
-                .where(Transaction.currency == base)
-                .where(TransactionPayer.user_id == user_id)
-            ).one() or ZERO
+            adiantado = periodo.adiantado.get((ws.id, mes, base), ZERO)
 
             consumo_conv = OverviewService._converte(db, consumo, base, destino, primeiro)
             adiantado_conv = OverviewService._converte(db, adiantado, base, destino, primeiro)
@@ -407,8 +454,7 @@ class OverviewService:
 
         Reusa `get_overview` mês a mês em vez de reescrever as agregações: é a
         mesma definição de consumo, caixa e acerto, então as duas telas não têm
-        como divergir. O custo é linear no número de meses, aceitável para 6–12
-        num app de um worker.
+        como divergir. A leitura do banco é uma só para o período (`_ler_periodo`).
 
         A participação por workspace é acumulada no PERÍODO: é ela que responde
         "quanto do meu ano foi para a Casa e quanto foi para a Viagem".
@@ -424,15 +470,24 @@ class OverviewService:
         }
         excluidos = 0
 
+        inicios = []
         for passo in range(months - 1, -1, -1):
             ano, mes_num = hoje.year, hoje.month - passo
             while mes_num <= 0:
                 mes_num += 12
                 ano -= 1
+            inicios.append(date(ano, mes_num, 1))
+        periodo = OverviewService._ler_periodo(
+            db, user_id, destino,
+            month_bounds_utc(inicios[0])[0], month_bounds_utc(inicios[-1])[1],
+            [month_key(d) for d in inicios],
+        )
+
+        for primeiro in inicios:
             # Sem o ledger de acertos: ele é global (não muda com o mês) e este
             # relatório não expõe a pagar/receber. Ver `com_acertos`.
             mes = OverviewService.get_overview(
-                db, user_id, date(ano, mes_num, 1), currency=destino, com_acertos=False
+                db, user_id, primeiro, currency=destino, com_acertos=False, periodo=periodo
             )
             serie.append({
                 "month": mes["month"],
