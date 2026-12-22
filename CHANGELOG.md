@@ -18,6 +18,7 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
 - Atualizar só o backend não deixa mais o site fora do ar até reiniciar o frontend.
 - Cabem muito mais abas abertas ao mesmo tempo.
 - Erros internos passam a aparecer no log de requisições.
+
 ### Excesso de acessos não trava mais o app
 
 - Com muitas requisições ao mesmo tempo, o backend parava de vez e só voltava
