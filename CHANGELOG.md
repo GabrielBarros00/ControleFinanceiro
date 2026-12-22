@@ -11,6 +11,13 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Postgres 19
+
+- O banco passa do Postgres 18 para o 19. **Instalação existente precisa migrar os
+  dados** antes de subir o stack: `scripts/migrar_postgres.sh` faz o ensaio, a troca
+  com conferência linha a linha e a volta ao banco antigo
+  ([passo a passo](docs/deploy-vps.md#subir-o-major-do-postgres)).
+
 ### Widget de IA após atualizar o servidor
 
 - Endereços de versões anteriores do widget continuam disponíveis como aliases
