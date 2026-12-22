@@ -6,7 +6,11 @@ from fastapi import WebSocket
 
 logger = logging.getLogger("app.ws")
 
+WS_UNAUTHORIZED = 4401
 WS_FORBIDDEN = 4403
+
+#: Item interno da fila: não é evento de workspace e nunca chega a um cliente.
+SESSAO_ENCERRADA = "sessao.encerrada"
 
 
 class ConnectionManager:
@@ -20,6 +24,7 @@ class ConnectionManager:
     def __init__(self) -> None:
         self.rooms: Dict[int, Set[WebSocket]] = {}
         self.socket_users: Dict[WebSocket, int] = {}
+        self.socket_sids: Dict[WebSocket, Optional[str]] = {}
         self.loop: Optional[asyncio.AbstractEventLoop] = None
         self.queue: Optional[asyncio.Queue] = None
         self._consumer_task: Optional[asyncio.Task] = None
@@ -53,12 +58,16 @@ class ConnectionManager:
         # cheguei aqui, mas a ligação NÃO foi demonstrada.
         self.rooms.clear()
         self.socket_users.clear()
+        self.socket_sids.clear()
 
     # --- conexões ---
 
-    def connect(self, workspace_id: int, websocket: WebSocket, user_id: int) -> None:
+    def connect(
+        self, workspace_id: int, websocket: WebSocket, user_id: int, sid: Optional[str] = None
+    ) -> None:
         self.rooms.setdefault(workspace_id, set()).add(websocket)
         self.socket_users[websocket] = user_id
+        self.socket_sids[websocket] = sid
 
     def disconnect(self, workspace_id: int, websocket: WebSocket) -> None:
         room = self.rooms.get(workspace_id)
@@ -67,6 +76,7 @@ class ConnectionManager:
             if not room:
                 self.rooms.pop(workspace_id, None)
         self.socket_users.pop(websocket, None)
+        self.socket_sids.pop(websocket, None)
 
     # --- publicação ---
 
@@ -84,6 +94,9 @@ class ConnectionManager:
         while True:
             event = await self.queue.get()
             try:
+                if event.get("type") == SESSAO_ENCERRADA:
+                    await self._encerra_sessao(event["user_id"], event["sid"])
+                    continue
                 await self.broadcast(event["workspace_id"], event)
                 await self._enforce_access(event)
             except Exception:
@@ -137,12 +150,31 @@ class ConnectionManager:
             for websocket in list(self.rooms.get(workspace_id, ())):
                 await self._close_socket(workspace_id, websocket)
 
+    async def _encerra_sessao(self, user_id: int, sid: Optional[str]) -> None:
+        """4401, e não 4403: quem trocou a senha renova com o cookie novo e volta;
+        quem saiu tem a renovação recusada e para."""
+        alvos = [
+            (workspace_id, websocket)
+            for workspace_id, sala in self.rooms.items()
+            for websocket in sala
+            if self.socket_users.get(websocket) == user_id
+            and (sid is None or self.socket_sids.get(websocket) == sid)
+        ]
+        # Fora das salas ANTES de fechar: nenhum evento a mais chega a eles.
+        for workspace_id, websocket in alvos:
+            self.disconnect(workspace_id, websocket)
+        await asyncio.gather(*(self._fecha(ws, WS_UNAUTHORIZED) for _, ws in alvos))
+
     async def _close_socket(self, workspace_id: int, websocket: WebSocket) -> None:
+        await self._fecha(websocket, WS_FORBIDDEN)
+        self.disconnect(workspace_id, websocket)
+
+    async def _fecha(self, websocket: WebSocket, codigo: int) -> None:
+        # Com prazo: um socket travado pode não aceitar nem o quadro de close.
         try:
-            await websocket.close(code=WS_FORBIDDEN)
+            await asyncio.wait_for(websocket.close(code=codigo), timeout=1.0)
         except Exception:
             pass
-        self.disconnect(workspace_id, websocket)
 
 
 manager = ConnectionManager()

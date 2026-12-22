@@ -115,16 +115,44 @@ async def numero_fora_de_faixa_handler(request: Request, exc: Exception):
     return JSONResponse(status_code=HTTP_422, content=error_res.model_dump())
 
 
+async def servidor_ocupado_handler(request: Request, exc: Exception):
+    """Fila de senhas cheia ou pool de conexões esgotado → 503, não 500.
+
+    É passageiro e tentar de novo resolve; o 500 dizia à pessoa que algo quebrou.
+    """
+    logger.warning(
+        "http_sobrecarga",
+        method=request.method,
+        path=request.url.path,
+        error_type=type(exc).__name__,
+    )
+    error_res = ErrorResponse(
+        error=ErrorDetail(
+            code="OVERLOADED",
+            message="O servidor está ocupado. Tente novamente em alguns segundos.",
+            details={},
+        )
+    )
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content=error_res.model_dump(),
+        headers={"Retry-After": "3", "Cache-Control": "no-store"},
+    )
+
+
 async def internal_server_error_handler(request: Request, exc: Exception):
     """Tratamento de erros inesperados (500).
 
-    Loga aqui, com o request_id, porque o `request_logging_middleware` NÃO vê
-    esta resposta: a exceção propaga por ele (o logger.info nunca executa) até o
-    ServerErrorMiddleware. O resultado era um 500 sem linha estruturada, sem
-    X-Request-ID e sem cabeçalhos de segurança — só o traceback cru do uvicorn,
-    impossível de correlacionar com a requisição do usuário.
+    Loga aqui o traceback, com o mesmo request_id da linha `http_request` que o
+    `request_logging_middleware` escreve: a resposta nasce no ServerErrorMiddleware,
+    fora de toda a pilha, e sem isto sairia sem X-Request-ID e sem cabeçalhos de
+    segurança, impossível de correlacionar com a requisição do usuário.
     """
-    request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+    request_id = (
+        getattr(request.state, "request_id", None)
+        or request.headers.get("x-request-id")
+        or uuid.uuid4().hex[:12]
+    )
     logger.exception(
         "unhandled_exception",
         request_id=request_id,
