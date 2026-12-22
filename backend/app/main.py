@@ -303,6 +303,7 @@ def _e_administrador(request: Request) -> bool:
     from app.core.jwt import decode_token
     from app.db.session import session_scope
     from app.models.user import PlatformRole, User, platform_level
+    from app.services.session_service import sessao_viva
 
     token = request.cookies.get("access_token")
     if not token:
@@ -314,6 +315,7 @@ def _e_administrador(request: Request) -> bool:
             user = sessao.get(User, user_id)
             return (
                 user is not None
+                and sessao_viva(sessao, user_id, payload.get("sid"))
                 and user.deleted_at is None
                 and user.is_active
                 and platform_level(user.platform_role) >= platform_level(PlatformRole.admin)

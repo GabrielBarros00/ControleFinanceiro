@@ -49,6 +49,7 @@ Cada ADR registra **uma decisão** relevante do projeto: o contexto, a decisão 
 | [0041](0041-edicao-parcial-completada-pelo-comando.md) | A edição parcial que mexe no dinheiro é completada pelo comando com a divisão gravada: valor na moeda da compra, reconversão na mesma proporção, total novo só onde há um jeito de repartir | Lançamento / moeda |
 | [0042](0042-janela-de-reapresentacao-do-refresh.md) | Reapresentar o refresh até 30 s depois da rotação, com a sucessora viva, devolve a sessão vigente (mesmo `jti`); fora da janela, ou depois de logout/troca de senha, continua revogando a família | Sessão / segurança |
 | [0043](0043-driver-postgresql-psycopg3.md) | PostgreSQL usa Psycopg 3 explicitamente, preservando URLs legadas e sessões síncronas | Banco / plataforma |
+| [0045](0045-access-token-preso-a-sessao.md) | O access token leva a sessão (`sid`) e deixa de valer junto com ela; os WebSockets da sessão são fechados | Sessão / segurança |
 
 ## Escrevendo um novo ADR
 

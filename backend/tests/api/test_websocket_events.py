@@ -497,9 +497,9 @@ def test_socket_nao_segura_sessao_de_banco(rt, monkeypatch):
     socket caía — uma conexão do pool presa por aba aberta. Com o pool padrão
     (5 + 10) bastavam ~15 abas para esgotar o pool e travar a API inteira.
     Aqui contamos entradas/saídas do `session_scope`: com o socket ABERTO e já
-    autenticado, nenhuma sessão pode estar aberta. São DUAS sessões curtas no
-    handshake (autorizar e, depois de entrar na sala, ler o seq do `hello`) —
-    o que importa é que as duas já tenham fechado.
+    autenticado, nenhuma sessão pode estar aberta. São TRÊS sessões curtas no
+    handshake (autorizar, conferir de novo já dentro da sala e ler o seq do
+    `hello`) — o que importa é que todas já tenham fechado.
     """
     import app.ws.routes as ws_routes
     from contextlib import contextmanager
@@ -523,5 +523,62 @@ def test_socket_nao_segura_sessao_de_banco(rt, monkeypatch):
         ) as sock:
             assert sock.receive_json()["type"] == "hello"
             # Socket vivo, conexões já devolvidas ao pool
-            assert stats["enter"] == 2
+            assert stats["enter"] == 3
             assert stats["exit"] == stats["enter"]
+
+
+# --- Sessão encerrada fecha o socket aberto (ADR 0045) ----------------------
+
+
+def _entra(client: TestClient, db_session: Session, user: User) -> dict:
+    from app.core.security import get_password_hash
+
+    user.password_hash = get_password_hash("senha-de-teste-1")
+    db_session.add(user)
+    db_session.commit()
+    client.cookies.clear()
+    res = client.post("/api/v1/auth/login", json={"email": user.email, "password": "senha-de-teste-1"})
+    assert res.status_code == 200, res.text
+    cookies = {"Cookie": f"access_token={res.cookies['access_token']}; refresh_token={res.cookies['refresh_token']}"}
+    client.cookies.clear()
+    return cookies
+
+
+def test_logout_fecha_so_o_socket_daquela_sessao(rt, db_session):
+    ws_id, member = rt["ws"].id, rt["users"]["member"]
+    with TestClient(app) as client:
+        sessao, outra = _entra(client, db_session, member), _entra(client, db_session, member)
+        with (
+            client.websocket_connect(f"/api/v1/ws/workspaces/{ws_id}", headers=sessao) as sai,
+            client.websocket_connect(f"/api/v1/ws/workspaces/{ws_id}", headers=outra) as fica,
+        ):
+            sai.receive_json()
+            fica.receive_json()
+            assert client.post("/api/v1/auth/logout", headers=sessao).status_code == 200
+            erro = _receber_com_prazo(sai)
+            assert isinstance(erro, WebSocketDisconnect) and erro.code == 4401
+            fica.send_text("ping")
+            assert fica.receive_json()["type"] == "pong"
+
+        # E o cookie copiado não reabre
+        with client.websocket_connect(f"/api/v1/ws/workspaces/{ws_id}", headers=sessao) as sock:
+            erro = _receber_com_prazo(sock)
+            assert isinstance(erro, WebSocketDisconnect) and erro.code == 4401
+
+
+def test_desativar_a_conta_fecha_os_sockets(rt, db_session):
+    from app.models.user import PlatformRole
+
+    ws_id, member, admin = rt["ws"].id, rt["users"]["member"], rt["users"]["outsider"]
+    admin.platform_role = PlatformRole.superadmin
+    db_session.add(admin)
+    db_session.commit()
+    with TestClient(app) as client:
+        with client.websocket_connect(f"/api/v1/ws/workspaces/{ws_id}", headers=_headers(member)) as sock:
+            sock.receive_json()
+            res = client.patch(
+                f"/api/v1/admin/users/{member.id}", json={"is_active": False}, headers=_headers(admin)
+            )
+            assert res.status_code == 200, res.text
+            erro = _receber_com_prazo(sock)
+            assert isinstance(erro, WebSocketDisconnect) and erro.code == 4401
