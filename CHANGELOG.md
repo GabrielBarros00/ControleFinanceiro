@@ -44,6 +44,11 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
 - Backend e verificações de integração passam para Python 3.15, com compilado
   regenerado nessa plataforma e dependências nativas compatíveis.
 
+### Visão geral e relatórios mais rápidos
+
+- A visão geral e os relatórios pessoais não ficam mais lentos conforme crescem os
+  lançamentos de outras pessoas no servidor.
+
 ### Convites e contas com e-mail de outra pessoa
 
 - Quem se cadastra com um e-mail precisa provar que ele é seu para aceitar, dentro do
