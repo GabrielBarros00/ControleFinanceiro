@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.schemas.common import MessageRead
 from app.api.router import router
+from app.core.concorrencia import LimiteDeRequisicoes, limite_para_o_pool
 from app.core.config import settings
 from app.core.security import ServidorOcupado
 from sqlalchemy.exc import DataError, TimeoutError as PoolTimeoutError
@@ -305,6 +306,7 @@ def _e_administrador(request: Request) -> bool:
     from app.core.jwt import decode_token
     from app.db.session import session_scope
     from app.models.user import PlatformRole, User, platform_level
+    from app.services.session_service import sessao_viva
 
     token = request.cookies.get("access_token")
     if not token:
@@ -316,12 +318,21 @@ def _e_administrador(request: Request) -> bool:
             user = sessao.get(User, user_id)
             return (
                 user is not None
+                and sessao_viva(sessao, user_id, payload.get("sid"))
                 and user.deleted_at is None
                 and user.is_active
                 and platform_level(user.platform_role) >= platform_level(PlatformRole.admin)
             )
     except Exception:
         return False
+
+
+# Por fora da manutenção, que também consulta o banco, e por dentro do log, para o
+# 503 da sobrecarga aparecer nele.
+app.add_middleware(
+    LimiteDeRequisicoes,
+    limite=limite_para_o_pool(settings.DB_POOL_SIZE, settings.DB_MAX_OVERFLOW),
+)
 
 
 @app.middleware("http")

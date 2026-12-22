@@ -3,7 +3,8 @@ from datetime import datetime, date, UTC
 from decimal import Decimal
 from typing import Optional, Union
 
-from sqlalchemy import update
+from sqlalchemy import false, update
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, func
 
 from app.domain.dates import civil_day, local_day, today_local
@@ -222,17 +223,30 @@ class CreditCardService:
                 db, card, transaction_date, shift=shift
             )
             if statement is None:
-                break
+                statement = CreditCardService._cria_fatura(db, card, year, month)
+                if statement is not None:
+                    return statement, True
+                # Outra compra criou esta fatura no mesmo instante. A próxima
+                # volta a encontra e, se já tiver fechado, rola para a seguinte.
+                continue
             if CreditCardService._trava_se_aberta(db, statement):
                 return statement, False
             # Fechou entre a leitura e a trava: sem expirar, o mapa de
             # identidade devolveria o mesmo objeto ainda "aberto" na próxima volta.
             db.expire(statement)
-        else:
-            raise StatementStateError(
-                "A fatura mudou de estado durante o lançamento. Tente de novo."
-            )
+        raise StatementStateError(
+            "A fatura mudou de estado durante o lançamento. Tente de novo."
+        )
 
+    @staticmethod
+    def _cria_fatura(
+        db: Session, card: CreditCard, year: int, month: int
+    ) -> Optional[CardStatement]:
+        """Cria a fatura do mês, ou `None` se outra transação a criou antes.
+
+        O savepoint contém a violação de `uq_statement_card_month`: sem ele, a
+        compra que perdia a corrida terminava em erro 500 e se perdia.
+        """
         closing_dt, due_dt = _statement_dates(card, year, month)
         statement = CardStatement(
             card_id=card.id,
@@ -241,10 +255,17 @@ class CreditCardService:
             due_date=due_dt,
             status=StatementStatus.open,
         )
-        db.add(statement)
-        # flush, NUNCA commit (ADR 0010): o chamador comanda a transação
-        db.flush()
-        return statement, True
+        # Não altera nada. No SQLite, um savepoint antes da primeira escrita
+        # commita sozinho ao terminar, e a fatura sobreviveria ao rollback da compra.
+        db.execute(update(CardStatement).where(false()).values(month=CardStatement.month))
+        try:
+            with db.begin_nested():
+                db.add(statement)
+                # flush, NUNCA commit (ADR 0010): o chamador comanda a transação
+                db.flush()
+        except IntegrityError:
+            return None
+        return statement
 
     @staticmethod
     def get_or_create_statement(

@@ -8,9 +8,12 @@ AVISO que a pessoa aceita ou recusa — e o aviso precisa chegar por dois canais
 from datetime import datetime, UTC
 from typing import List, Optional
 
+from sqlalchemy import and_, or_
 from sqlmodel import Session, select
 
 from app.models.notification import Notification, NotificationType
+from app.models.user import User
+from app.models.workspace import WorkspaceInvite
 
 
 def notify(
@@ -92,9 +95,25 @@ def resolve_invite_notifications(db: Session, invite_token: str) -> None:
     contador de não lidas nunca zerava e o convite continuava "gritando".
     """
     agora = datetime.now(UTC)
+    # O aviso de quem ainda não provou a posse do e-mail não leva o token (ADR 0044):
+    # ele é achado pelo destinatário e pelo espaço do convite.
+    sem_token = (
+        select(Notification.id)
+        .join(User, User.id == Notification.user_id)
+        .join(
+            WorkspaceInvite,
+            and_(
+                WorkspaceInvite.email == User.email,
+                WorkspaceInvite.workspace_id == Notification.workspace_id,
+            ),
+        )
+        .where(WorkspaceInvite.token == invite_token)
+        .where(Notification.type == NotificationType.workspace_invite)
+        .where(Notification.invite_token.is_(None))
+    )
     for notification in db.exec(
         select(Notification)
-        .where(Notification.invite_token == invite_token)
+        .where(or_(Notification.invite_token == invite_token, Notification.id.in_(sem_token)))
         .where(Notification.read_at.is_(None))
     ).all():
         notification.read_at = agora

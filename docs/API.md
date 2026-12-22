@@ -58,6 +58,8 @@ Renda, cartão, conta de pagamento e financiamento pertencem à **pessoa**, não
 ```json
 { "error": { "code": "STRING", "message": "mensagem em PT-BR", "details": {} } }
 ```
+
+Sob excesso de acessos, a API responde `503` com `code: "OVERLOADED"` e o cabeçalho `Retry-After`: a requisição não foi processada e pode ser repetida.
 No frontend: leia `err.response?.data?.error?.message`. Erros estruturais de validação saem como `422`; violações de regra de negócio (somas, membership, transições) como `400`/`409` com mensagem clara.
 
 ### Paginação

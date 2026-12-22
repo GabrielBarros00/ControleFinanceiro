@@ -50,12 +50,12 @@ test('o acerto do Resumo fecha o mês na tela, e dá para desfazer ali mesmo', a
   const [wsB] = await (await ctxBruno.request.get(`${API}/workspaces/`)).json();
   await ctxBruno.request.post(`${API}/auth/onboarding`, { data: { workspace_id: wsB.id } });
 
-  await ctxAna.request.post(`${API}/workspaces/${ws.id}/invites`, {
-    data: { email: bruno.email, role: 'member' },
+  // Por link: conta recém-criada não recebe no app o token do convite por e-mail (ADR 0044).
+  const convite = await ctxAna.request.post(`${API}/workspaces/${ws.id}/invites/link`, {
+    data: { role: 'member' },
   });
-  const avisos = await (await ctxBruno.request.get(`${API}/notifications`)).json();
-  const token = avisos.items.find((n: { invite_token?: string }) => n.invite_token)?.invite_token;
-  expect(token, 'Bruno recebeu o convite').toBeTruthy();
+  expect(convite.ok(), await convite.text()).toBeTruthy();
+  const { token } = await convite.json();
   expect((await ctxBruno.request.post(`${API}/invites/accept/${token}`)).ok()).toBeTruthy();
 
   const eu = await (await ctxAna.request.get(`${API}/auth/me`)).json();

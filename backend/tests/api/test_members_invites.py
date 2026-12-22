@@ -335,6 +335,8 @@ def test_invite_existing_user_aguarda_aceite(team):
     convite pendente + uma notificação dentro do app.
     """
     ws, users, db = team["ws"], team["users"], team["db"]
+    users["outsider"].email_verified_at = datetime.now(UTC)
+    db.commit()
     res = client.post(
         f"/api/v1/workspaces/{ws.id}/invites",
         json={"email": "outsider@team.com", "role": "member"},
@@ -456,13 +458,16 @@ def test_registro_sem_o_token_do_convite_nao_entra_no_workspace(team):
     )).first()
     assert invite.status == InviteStatus.pending, "o convite foi consumido sem aceite"
 
-    # Mas o convite não some: chega como aviso, com as duas saídas
+    # Mas o convite não some: chega como aviso. Sem o token, porque quem se cadastrou
+    # ainda não provou que o e-mail é dele (ADR 0044)
     aviso = db.exec(select(Notification).where(Notification.user_id == nova.id)).first()
     assert aviso is not None, "o convite sumiu — sem membership e sem notificação"
-    assert aviso.invite_token == invite.token
+    assert aviso.invite_token is None
+    assert "e-mail" in aviso.body
+    assert invite.token not in client.get("/api/v1/notifications", headers=_headers(nova)).text
     assert aviso.workspace_id == ws.id
 
-    # E o aceite explícito continua funcionando pelo endpoint de convite
+    # Quem abre o link recebido no e-mail aceita, e com isso prova a posse
     res = client.post(f"/api/v1/invites/accept/{invite.token}", headers=_headers(nova))
     assert res.status_code == 200, res.text
     m = db.exec(select(WorkspaceMembership).where(
