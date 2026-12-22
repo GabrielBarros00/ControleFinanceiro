@@ -26,6 +26,12 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
 - A descoberta continua vinculando as tools à versão atual; autenticação e CSP
   permanecem iguais para os endereços anteriores.
 
+### Compras simultâneas numa fatura nova
+
+- Duas compras no cartão ao mesmo tempo, num mês ainda sem fatura, faziam uma delas
+  falhar com erro interno e se perder. Agora todas entram na mesma fatura. Vale para
+  o app, a importação e os agentes de IA.
+
 ### Driver PostgreSQL atualizado para Psycopg 3
 
 - API, migrações e tarefas periódicas passam a usar Psycopg 3, mantendo as
