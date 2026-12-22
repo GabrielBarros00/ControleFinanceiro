@@ -11,6 +11,14 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Mais estável em picos e atualizações
+
+- Muitos logins ao mesmo tempo não derrubam mais o app: as senhas são conferidas em
+  fila, e o excesso recebe um pedido para tentar de novo.
+- Atualizar só o backend não deixa mais o site fora do ar até reiniciar o frontend.
+- Cabem muito mais abas abertas ao mesmo tempo.
+- Erros internos passam a aparecer no log de requisições.
+
 ### Widget de IA após atualizar o servidor
 
 - Endereços de versões anteriores do widget continuam disponíveis como aliases

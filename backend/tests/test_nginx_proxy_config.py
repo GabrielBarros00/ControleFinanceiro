@@ -41,7 +41,7 @@ def test_deploy_sem_cloudflare_cai_na_conexao_direta():
     assert "default $scheme;" in config
     # TODO bloco que encaminha ao backend define os dois headers — contados
     # contra os `proxy_pass`, para uma location nova não escapar do contrato.
-    encaminhamentos = config.count("proxy_pass http://backend:8000;")
+    encaminhamentos = config.count("proxy_pass $app_backend;")
     assert encaminhamentos >= 5  # ws, api, mcp, 2× well-known
     assert config.count(
         "proxy_set_header X-Forwarded-For $trusted_client_ip;"
@@ -225,3 +225,11 @@ def test_imutavel_so_em_asset_servido_com_200():
         if "immutable" in linha and not linha.lstrip().startswith("#")
     ]
     assert ativas == ['    "~^200:/assets/" "public, max-age=31536000, immutable";']
+
+
+def test_backend_recriado_com_outro_ip_volta_a_ser_achado():
+    """Sem `resolver` e variável, o nginx guarda o IP de quando subiu: 502 até reiniciar."""
+    config = NGINX.read_text(encoding="utf-8")
+    assert "resolver 127.0.0.11 valid=5s ipv6=off;" in config
+    assert "set $app_backend http://backend:8000;" in config
+    assert "proxy_pass http://" not in config

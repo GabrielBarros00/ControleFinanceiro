@@ -11,13 +11,15 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.schemas.common import MessageRead
 from app.api.router import router
 from app.core.config import settings
-from sqlalchemy.exc import DataError
+from app.core.security import ServidorOcupado
+from sqlalchemy.exc import DataError, TimeoutError as PoolTimeoutError
 
 from app.api.errors import (
     validation_exception_handler,
     http_exception_handler,
     numero_fora_de_faixa_handler,
-    internal_server_error_handler
+    internal_server_error_handler,
+    servidor_ocupado_handler,
 )
 from app.services.event_service import register_event_listeners
 from app.ws.manager import manager as ws_manager
@@ -325,17 +327,27 @@ def _e_administrador(request: Request) -> bool:
 @app.middleware("http")
 async def request_logging_middleware(request: Request, call_next):
     request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+    request.state.request_id = request_id
     start = time.perf_counter()
-    response = await call_next(request)
-    duration_ms = round((time.perf_counter() - start) * 1000, 1)
-    logger.info(
-        "http_request",
-        request_id=request_id,
-        method=request.method,
-        path=request.url.path,
-        status=response.status_code,
-        duration_ms=duration_ms,
-    )
+
+    def registra(codigo: int) -> None:
+        logger.info(
+            "http_request",
+            request_id=request_id,
+            method=request.method,
+            path=request.url.path,
+            status=codigo,
+            duration_ms=round((time.perf_counter() - start) * 1000, 1),
+        )
+
+    try:
+        response = await call_next(request)
+    except Exception:
+        # A exceção não tratada só vira 500 mais fora. Sem esta linha, as falhas eram
+        # justamente as requisições que faltavam no log.
+        registra(500)
+        raise
+    registra(response.status_code)
     response.headers["X-Request-ID"] = request_id
     return response
 
@@ -348,6 +360,8 @@ app.add_exception_handler(StarletteHTTPException, http_exception_handler)
 # (NumericValueOutOfRange); `OverflowError`, o SQLite.
 app.add_exception_handler(OverflowError, numero_fora_de_faixa_handler)
 app.add_exception_handler(DataError, numero_fora_de_faixa_handler)
+app.add_exception_handler(ServidorOcupado, servidor_ocupado_handler)
+app.add_exception_handler(PoolTimeoutError, servidor_ocupado_handler)
 app.add_exception_handler(Exception, internal_server_error_handler)
 
 app.include_router(router)
