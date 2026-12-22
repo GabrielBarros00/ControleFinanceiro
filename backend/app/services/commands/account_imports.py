@@ -35,6 +35,7 @@ from sqlmodel import Session, func, select
 from app.db.locks import trava_usuario
 from app.domain.classificacao_de_extrato import sugerir
 from app.domain.dates import civil_instant, local_day
+from app.domain.money import valor_importado
 from app.domain.query_policy import workspace_base_currency
 from app.models.account_ledger import AccountTransfer
 from app.models.attachment import Attachment
@@ -333,6 +334,8 @@ def commit_account_statement(session: Session, user_id: int, body: AccountCommit
     espacos: Set[int] = set()
     for row in body.rows:
         quando = _ancora(row.transaction_date)
+        valor, motivo = valor_importado(row.total_amount)
+        row = row.model_copy(update={"total_amount": valor})
         classe = row.classification or ("expense" if row.direction == "out" else "income")
         digital = compute_account_fingerprint(conta.id, quando, row.direction, row.total_amount, row.title)
         base = dict(
@@ -343,6 +346,11 @@ def commit_account_statement(session: Session, user_id: int, body: AccountCommit
         if row.decision == "ignore":
             session.add(ImportRow(**base, status=ImportRowStatus.ignored))
             contagem["ignored"] += 1
+            continue
+        if motivo:
+            session.add(ImportRow(**base, status=ImportRowStatus.skipped, reason=motivo))
+            contagem["skipped"] += 1
+            problemas.append({"line": row.line or 0, "reason": motivo})
             continue
         if (row.external_id and row.external_id in externos) or digital in digitais:
             session.add(ImportRow(**base, status=ImportRowStatus.duplicate, reason="já importado anteriormente"))

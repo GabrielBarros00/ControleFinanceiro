@@ -74,6 +74,12 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
   sem permanecer esmaecidos enquanto já estão habilitados.
 - O componente das conversas com IA foi reconstruído com as dependências novas.
 
+### Importação e busca
+
+- Um valor inválido no arquivo não derruba mais a importação inteira: só aquela linha
+  fica de fora, com o motivo. Valores abaixo de um centavo também são recusados.
+- A busca não mostra mais rendas, acertos e cartões excluídos.
+
 ### Sair da conta vale na hora
 
 - Sair, trocar a senha ou ter a conta desativada encerra o acesso imediatamente, também

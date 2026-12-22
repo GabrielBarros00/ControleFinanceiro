@@ -19,6 +19,7 @@ from sqlmodel import Session, func, select
 
 from app.db.locks import trava_workspace
 from app.domain.dates import civil_instant, local_day, month_key_local
+from app.domain.money import valor_importado
 from app.domain.query_policy import workspace_base_currency
 from app.domain.settlement import resolve_settled_at
 from app.models.attachment import Attachment
@@ -161,12 +162,16 @@ def commit_import(
     for row in body.rows:
         title = (row.title or "Imported Transaction").strip()[:200]
         quando = _ancora_data_civil(row.transaction_date)
-        fp = compute_fingerprint(workspace_id, quando, row.total_amount, title)
+        valor, motivo = valor_importado(row.total_amount)
+        fp = compute_fingerprint(workspace_id, quando, valor, title)
 
         if row.decision == "ignore":
             status, reason, tx_id = ImportRowStatus.ignored, None, None
             ignored += 1
-        elif row.total_amount <= 0:
+        elif motivo:
+            status, reason, tx_id = ImportRowStatus.skipped, motivo, None
+            skipped += 1
+        elif valor <= 0:
             status, reason, tx_id = ImportRowStatus.skipped, "valor deve ser positivo", None
             skipped += 1
         elif fp in seen:
@@ -175,7 +180,7 @@ def commit_import(
         else:
             tx = Transaction(
                 title=title,
-                total_amount=row.total_amount,
+                total_amount=valor,
                 transaction_date=quando,
                 # `month_key_local` agora que a data do CSV chega ancorada ao
                 # meio-dia local (`csv_parser`), e não mais como meia-noite UTC.
@@ -201,12 +206,12 @@ def commit_import(
             session.add(tx)
             session.flush()
             session.add(TransactionPayer(
-                transaction_id=tx.id, user_id=membership.user_id, amount=row.total_amount,
+                transaction_id=tx.id, user_id=membership.user_id, amount=valor,
             ))
             session.add(TransactionSplit(
                 transaction_id=tx.id, user_id=membership.user_id,
                 split_method=SplitMethod.equal, input_value=Decimal("100"),
-                computed_amount=row.total_amount,
+                computed_amount=valor,
             ))
             status, reason, tx_id = ImportRowStatus.imported, None, tx.id
             seen.add(fp)
@@ -214,7 +219,7 @@ def commit_import(
 
         session.add(ImportRow(
             batch_id=batch.id, workspace_id=workspace_id, line=row.line,
-            title=title, amount=row.total_amount, transaction_date=quando,
+            title=title, amount=valor, transaction_date=quando,
             fingerprint=fp, status=status, transaction_id=tx_id, reason=reason,
         ))
 
