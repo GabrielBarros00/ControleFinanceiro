@@ -11,6 +11,13 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Excesso de acessos não trava mais o app
+
+- Com muitas requisições ao mesmo tempo, o backend parava de vez e só voltava
+  reiniciado. Agora ele atende no máximo dois terços do pool de conexões por vez
+  (20, com os padrões); o excesso espera até 3 segundos e recebe 503 com
+  `OVERLOADED`. WebSocket e `/health` ficam fora da conta.
+
 ### Widget de IA após atualizar o servidor
 
 - Endereços de versões anteriores do widget continuam disponíveis como aliases
