@@ -102,7 +102,7 @@ def test_erro_dentro_do_socket_deixa_rastro(rt, caplog, monkeypatch):
     o limite do runner, que é bem pior de diagnosticar que um vermelho. Um teste
     que trava não acusa nada; ele só some.
     """
-    def explode(_workspace_id):
+    def explode(_workspace_id, _sid):
         raise RuntimeError("o banco travou no meio do handshake")
 
     monkeypatch.setattr("app.ws.routes._current_seq", explode)
@@ -460,7 +460,7 @@ def test_evento_na_janela_do_handshake_nao_e_perdido(rt, monkeypatch):
     ws, users = rt["ws"], rt["users"]
     real_current_seq = ws_routes._current_seq
 
-    def seq_com_mutacao_no_meio(workspace_id: int):
+    def seq_com_mutacao_no_meio(workspace_id: int, sid):
         # Outro membro commita algo enquanto este socket ainda faz handshake
         with ws_routes.session_scope() as session:
             publish_event(
@@ -472,7 +472,7 @@ def test_evento_na_janela_do_handshake_nao_e_perdido(rt, monkeypatch):
                 actor_user_id=users["owner"].id,
             )
             session.commit()
-        return real_current_seq(workspace_id)
+        return real_current_seq(workspace_id, sid)
 
     monkeypatch.setattr(ws_routes, "_current_seq", seq_com_mutacao_no_meio)
 
@@ -525,3 +525,82 @@ def test_socket_nao_segura_sessao_de_banco(rt, monkeypatch):
             # Socket vivo, conexões já devolvidas ao pool
             assert stats["enter"] == 2
             assert stats["exit"] == stats["enter"]
+
+
+# --- Sessão encerrada fecha o socket aberto (ADR 0045) ----------------------
+
+
+def _entra(client: TestClient, db_session: Session, user: User) -> dict:
+    from app.core.security import get_password_hash
+
+    user.password_hash = get_password_hash("senha-de-teste-1")
+    db_session.add(user)
+    db_session.commit()
+    client.cookies.clear()
+    res = client.post("/api/v1/auth/login", json={"email": user.email, "password": "senha-de-teste-1"})
+    assert res.status_code == 200, res.text
+    cookies = {"Cookie": f"access_token={res.cookies['access_token']}; refresh_token={res.cookies['refresh_token']}"}
+    client.cookies.clear()
+    return cookies
+
+
+def test_logout_fecha_so_o_socket_daquela_sessao(rt, db_session):
+    ws_id, member = rt["ws"].id, rt["users"]["member"]
+    with TestClient(app) as client:
+        sessao, outra = _entra(client, db_session, member), _entra(client, db_session, member)
+        # Um aperto de mão por vez: no SQLite dos testes os dois dividiriam a mesma conexão.
+        with client.websocket_connect(f"/api/v1/ws/workspaces/{ws_id}", headers=sessao) as sai:
+            assert sai.receive_json()["type"] == "hello"
+            with client.websocket_connect(f"/api/v1/ws/workspaces/{ws_id}", headers=outra) as fica:
+                assert fica.receive_json()["type"] == "hello"
+                assert client.post("/api/v1/auth/logout", headers=sessao).status_code == 200
+                erro = _receber_com_prazo(sai)
+                assert isinstance(erro, WebSocketDisconnect) and erro.code == 4401
+                fica.send_text("ping")
+                assert fica.receive_json()["type"] == "pong"
+
+        # E o cookie copiado não reabre
+        with client.websocket_connect(f"/api/v1/ws/workspaces/{ws_id}", headers=sessao) as sock:
+            erro = _receber_com_prazo(sock)
+            assert isinstance(erro, WebSocketDisconnect) and erro.code == 4401
+
+
+def test_desativar_a_conta_fecha_os_sockets(rt, db_session):
+    from app.models.user import PlatformRole
+
+    ws_id, member, admin = rt["ws"].id, rt["users"]["member"], rt["users"]["outsider"]
+    admin.platform_role = PlatformRole.superadmin
+    db_session.add(admin)
+    db_session.commit()
+    with TestClient(app) as client:
+        with client.websocket_connect(f"/api/v1/ws/workspaces/{ws_id}", headers=_headers(member)) as sock:
+            sock.receive_json()
+            res = client.patch(
+                f"/api/v1/admin/users/{member.id}", json={"is_active": False}, headers=_headers(admin)
+            )
+            assert res.status_code == 200, res.text
+            erro = _receber_com_prazo(sock)
+            assert isinstance(erro, WebSocketDisconnect) and erro.code == 4401
+
+
+def test_logout_no_meio_do_handshake_nao_deixa_socket_vivo(rt, db_session, monkeypatch):
+    """O logout cai entre a autorização e a entrada na sala: ninguém o fecharia."""
+    import app.ws.routes as ws_routes
+    from app.services.session_service import revoke_all_user_sessions
+
+    ws_id, member = rt["ws"].id, rt["users"]["member"]
+    autoriza = ws_routes._authorize
+
+    def autoriza_e_revoga(*args):
+        resultado = autoriza(*args)
+        with ws_routes.session_scope() as sessao:
+            revoke_all_user_sessions(sessao, member.id)
+            sessao.commit()
+        return resultado
+
+    with TestClient(app) as client:
+        cookies = _entra(client, db_session, member)
+        monkeypatch.setattr(ws_routes, "_authorize", autoriza_e_revoga)
+        with client.websocket_connect(f"/api/v1/ws/workspaces/{ws_id}", headers=cookies) as sock:
+            erro = _receber_com_prazo(sock)
+            assert isinstance(erro, WebSocketDisconnect) and erro.code == 4401

@@ -13,7 +13,7 @@ import { apiClient } from '@/api/client';
 import { getApiErrorMessage } from '@/lib/api-error';
 
 const resetSchema = z.object({
-  password: z.string().min(6, 'A senha deve ter pelo menos 6 caracteres').max(72, 'A senha deve ter no máximo 72 caracteres'),
+  password: z.string().min(8, 'A senha deve ter pelo menos 8 caracteres').max(72, 'A senha deve ter no máximo 72 caracteres'),
   confirm: z.string(),
 }).refine((data) => data.password === data.confirm, {
   message: 'As senhas não coincidem',

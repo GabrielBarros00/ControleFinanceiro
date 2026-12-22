@@ -58,12 +58,12 @@ test('com uma segunda pessoa no espaço, o bloco aparece', async ({ browser }) =
   const anfitria = await conta(browser, 'Anfitriã');
   const convidado = await conta(browser, 'Convidado');
 
-  await anfitria.context.request.post(`${API}/workspaces/${anfitria.wsId}/invites`, {
-    data: { email: convidado.email, role: 'member' },
+  // Por link: conta recém-criada não recebe no app o token do convite por e-mail (ADR 0044).
+  const convite = await anfitria.context.request.post(`${API}/workspaces/${anfitria.wsId}/invites/link`, {
+    data: { role: 'member' },
   });
-  const avisos = await (await convidado.context.request.get(`${API}/notifications`)).json();
-  const token = avisos.items.find((n: { invite_token?: string }) => n.invite_token)?.invite_token;
-  expect(token, 'o convite chegou').toBeTruthy();
+  expect(convite.ok(), await convite.text()).toBeTruthy();
+  const { token } = await convite.json();
   expect((await convidado.context.request.post(`${API}/invites/accept/${token}`)).ok()).toBeTruthy();
 
   const page = await anfitria.context.newPage();

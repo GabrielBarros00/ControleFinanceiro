@@ -221,6 +221,16 @@ test.describe('BottomNav — posição (mobile)', () => {
     expect(convite.ok(), await convite.text()).toBeTruthy();
 
     const page = await convidada.newPage();
+    // Este teste mede a faixa, não a posse do e-mail: a conta recém-criada receberia o
+    // aviso sem o token (ADR 0044), e a faixa só existe para convite aceitável no app.
+    await page.route('**/api/v1/notifications*', async (route) => {
+      const resposta = await route.fetch();
+      const corpo = await resposta.json();
+      for (const aviso of corpo.items ?? []) {
+        if (aviso.type === 'workspace_invite') aviso.invite_token ??= 'token-de-teste';
+      }
+      await route.fulfill({ response: resposta, json: corpo });
+    });
     await page.goto('/overview');
     await page.waitForLoadState('networkidle').catch(() => {});
 

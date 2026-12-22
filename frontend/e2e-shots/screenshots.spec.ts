@@ -458,13 +458,10 @@ test('seed data and capture all screens', async ({ page, playwright }) => {
       expect(log.ok(), `login de ${c.nome}: ${await log.text()}`).toBeTruthy();
       const eu2 = await (await apiC.get(u('/auth/me'))).json();
 
-      const cv = await api.post(u(`/workspaces/${wsId}/invites`), {
-        data: { email: c.email, role: c.role },
-      });
+      // Por link: conta recém-criada não recebe no app o token do convite por e-mail (ADR 0044).
+      const cv = await api.post(u(`/workspaces/${wsId}/invites/link`), { data: { role: c.role } });
       expect(cv.ok(), `convite de ${c.nome}: ${cv.status()} ${await cv.text()}`).toBeTruthy();
-      const av = await (await apiC.get(u('/notifications'))).json();
-      const tk = av.items.find((n: { invite_token?: string }) => n.invite_token)?.invite_token;
-      expect(tk, `${c.nome} recebeu o convite`).toBeTruthy();
+      const { token: tk } = await cv.json();
       expect((await apiC.post(u(`/invites/accept/${tk}`))).ok()).toBeTruthy();
       // Cada pessoa com o SEU patrimônio pessoal. Renda, cartão e conta são
       // recursos da pessoa (ADR 0021), então isso não aparece nas telas da Ana

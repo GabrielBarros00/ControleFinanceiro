@@ -82,7 +82,9 @@ class CommitRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
     line: Optional[int] = None
     title: str = "Imported Transaction"
-    total_amount: Decimal
+    # NaN e infinito passam pelo schema para a LINHA ser recusada com o motivo
+    # (`valor_importado`); barrados aqui, derrubariam o lote inteiro com 422.
+    total_amount: Decimal = Field(allow_inf_nan=True)
     transaction_date: datetime
     decision: str = "import"  # "import" | "ignore"
 
