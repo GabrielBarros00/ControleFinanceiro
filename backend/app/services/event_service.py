@@ -7,7 +7,7 @@ from sqlmodel import Session
 
 from app.models.sync_event import SyncEvent
 from app.models.workspace import Workspace
-from app.ws.manager import manager
+from app.ws.manager import SESSAO_ENCERRADA, manager
 
 _PENDING_KEY = "pending_ws_events"
 _listeners_registered = False
@@ -56,6 +56,17 @@ def publish_event(
     }
     session.info.setdefault(_PENDING_KEY, []).append(envelope)
     return seq
+
+
+def encerra_sockets(session: Session, user_id: int, sid: Optional[str] = None) -> None:
+    """Fecha, depois do commit, os sockets da sessão `sid` ou de todas as da pessoa.
+
+    A autorização do socket acontece só no aperto de mão: sem isto, quem saiu ou foi
+    desativado continuaria recebendo os eventos até a conexão cair (ADR 0045).
+    """
+    session.info.setdefault(_PENDING_KEY, []).append(
+        {"type": SESSAO_ENCERRADA, "user_id": user_id, "sid": sid}
+    )
 
 
 def register_event_listeners() -> None:

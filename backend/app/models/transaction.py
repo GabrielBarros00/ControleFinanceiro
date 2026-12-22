@@ -87,6 +87,10 @@ _A_LIQUIDAR = text(
     "settled_at IS NULL AND deleted_at IS NULL AND credit_card_id IS NULL"
 )
 
+# Predicado do índice do caixa: o que já foi liquidado, buscado pela data em
+# `cashflow_service`. Compra no cartão fica fora, porque vira caixa pela fatura.
+_VIVA_FORA_DO_CARTAO = text("deleted_at IS NULL AND credit_card_id IS NULL")
+
 
 class Transaction(TransactionBase, table=True):
     # uq(recurring, occurrence_date): uma instância por ocorrência da recorrência.
@@ -119,6 +123,12 @@ class Transaction(TransactionBase, table=True):
             "billing_month",
             sqlite_where=_A_LIQUIDAR,
             postgresql_where=_A_LIQUIDAR,
+        ),
+        Index(
+            "ix_transaction_liquidada",
+            "settled_at",
+            sqlite_where=_VIVA_FORA_DO_CARTAO,
+            postgresql_where=_VIVA_FORA_DO_CARTAO,
         ),
     )
 

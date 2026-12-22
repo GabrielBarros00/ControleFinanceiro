@@ -36,6 +36,7 @@ from app.schemas.workspace import (
 )
 from app.services.audit_service import AuditService
 from app.services.debt_service import DebtService
+from app.services.email_ownership import confirma_email, corpo_do_aviso_de_convite
 from app.services.email_service import EmailService
 from app.services.event_service import publish_event
 from app.models.notification import NotificationType
@@ -473,13 +474,11 @@ def create_invite(
             user_id=existing_user.id,
             type=NotificationType.workspace_invite,
             title=f"{inviter.name} convidou você para \"{workspace.name}\"",
-            body=(
-                f"Você foi convidado como {data.role.value}. "
-                "Aceite para começar a ver e lançar as despesas compartilhadas."
-            ),
+            body=corpo_do_aviso_de_convite(data.role.value, existing_user),
             workspace_id=workspace_id,
             workspace_name=workspace.name,
-            invite_token=invite.token,
+            # Sem prova de posse, o token só vai pelo e-mail (ADR 0044).
+            invite_token=invite.token if existing_user.email_verified_at else None,
         )
 
     publish_event(session, workspace_id, "invite.created", "invite", invite.id, actor.user_id)
@@ -656,6 +655,8 @@ def accept_invite(
     publish_event(session, invite.workspace_id, "member.added", "member", current_user.id, current_user.id)
 
     if invite.email is not None:
+        # O token foi entregue no e-mail convidado, que é o desta conta.
+        confirma_email(session, current_user)
         invite.status = InviteStatus.accepted
         session.add(invite)
     else:

@@ -11,6 +11,21 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Mais estável em picos e atualizações
+
+- Muitos logins ao mesmo tempo não derrubam mais o app: as senhas são conferidas em
+  fila, e o excesso recebe um pedido para tentar de novo.
+- Atualizar só o backend não deixa mais o site fora do ar até reiniciar o frontend.
+- Cabem muito mais abas abertas ao mesmo tempo.
+- Erros internos passam a aparecer no log de requisições.
+
+### Excesso de acessos não trava mais o app
+
+- Com muitas requisições ao mesmo tempo, o backend parava de vez e só voltava
+  reiniciado. Agora ele atende no máximo dois terços do pool de conexões por vez
+  (20, com os padrões); o excesso espera até 3 segundos e recebe 503 com
+  `OVERLOADED`. WebSocket e `/health` ficam fora da conta.
+
 ### Widget de IA após atualizar o servidor
 
 - Endereços de versões anteriores do widget continuam disponíveis como aliases
@@ -18,6 +33,12 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
   ChatGPT mantém em cache o descritor de uma tool após o deploy.
 - A descoberta continua vinculando as tools à versão atual; autenticação e CSP
   permanecem iguais para os endereços anteriores.
+
+### Compras simultâneas numa fatura nova
+
+- Duas compras no cartão ao mesmo tempo, num mês ainda sem fatura, faziam uma delas
+  falhar com erro interno e se perder. Agora todas entram na mesma fatura. Vale para
+  o app, a importação e os agentes de IA.
 
 ### Driver PostgreSQL atualizado para Psycopg 3
 
@@ -30,6 +51,19 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
   tipos das colunas de data, a precisão dos valores e as transações existentes.
 - Backend e verificações de integração passam para Python 3.15, com compilado
   regenerado nessa plataforma e dependências nativas compatíveis.
+
+### Visão geral e relatórios mais rápidos
+
+- A visão geral e os relatórios pessoais não ficam mais lentos conforme crescem os
+  lançamentos de outras pessoas no servidor.
+
+### Convites e contas com e-mail de outra pessoa
+
+- Quem se cadastra com um e-mail precisa provar que ele é seu para aceitar, dentro do
+  app, os convites enviados a esse endereço. Abrir o link recebido no e-mail basta.
+  Contas que já existem não mudam.
+- Entrar com o Google num e-mail cadastrado por outra pessoa devolve a conta ao dono:
+  a senha e as sessões anteriores deixam de valer.
 
 ### Dependências e verificações de integração atualizadas
 
@@ -45,6 +79,11 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
 - Um valor inválido no arquivo não derruba mais a importação inteira: só aquela linha
   fica de fora, com o motivo. Valores abaixo de um centavo também são recusados.
 - A busca não mostra mais rendas, acertos e cartões excluídos.
+
+### Sair da conta vale na hora
+
+- Sair, trocar a senha ou ter a conta desativada encerra o acesso imediatamente, também
+  nas telas que já estavam abertas. Antes, um cookie copiado valia por até 30 minutos.
 
 ### Agentes de IA conectam à sua conta (MCP)
 

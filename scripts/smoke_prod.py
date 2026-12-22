@@ -402,18 +402,26 @@ def main():
     # possível dar a si mesmo acesso às finanças de quem tivesse o e-mail).
     res = alice.post(f"/workspaces/{ws_id}/invites", json={"email": email_b, "role": "member"})
     check("convite enviado (não entra direto)", res.status_code == 200 and res.json()["status"] == "invite_sent")
+    convite_id = res.json()["invite"]["id"]
 
     # 404, não 403: para quem não é membro, o espaço não existe — o mesmo que um id
     # inventado responde, sem confirmar que o espaço está lá (auditoria 2026-09-26, S1).
     res = bruno.get(f"/workspaces/{ws_id}/members")
     check("convidado ainda NÃO é membro (404)", res.status_code == 404, f"status={res.status_code}")
 
+    # Conta recém-criada ainda não provou que o e-mail é dela: o aviso chega sem o
+    # segredo do convite (ADR 0044). Revogar o convite encerra o aviso, e o Bruno
+    # entra pelo link.
     res = bruno.get("/notifications")
-    convites = [n for n in res.json()["items"] if n["type"] == "workspace_invite" and n["invite_token"]]
-    check("convite chega como notificação no app", res.status_code == 200 and len(convites) == 1)
-    token_convite = convites[0]["invite_token"]
+    convites = [n for n in res.json()["items"] if n["type"] == "workspace_invite"]
+    check("convite chega como notificação no app, sem o token",
+          res.status_code == 200 and len(convites) == 1 and not convites[0]["invite_token"])
+    res = alice.delete(f"/workspaces/{ws_id}/invites/{convite_id}")
+    check("Alice revoga o convite por e-mail", res.status_code == 200)
 
-    res = bruno.post(f"/invites/accept/{token_convite}")
+    res = alice.post(f"/workspaces/{ws_id}/invites/link", json={"role": "member"})
+    check("link de convite", res.status_code == 200, f"{res.status_code} {res.text[:200]}")
+    res = bruno.post(f"/invites/accept/{res.json()['token']}")
     check("Bruno aceita o convite", res.status_code == 200)
 
     res = bruno.get("/notifications")

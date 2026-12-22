@@ -45,12 +45,12 @@ test('o aluguel dividido no template vira dívida em toda ocorrência', async ({
   await ctxBruno.request.post(`${API}/auth/onboarding`, { data: { workspace_id: wsB.id } });
 
   // Bruno entra no espaço da Ana (o convite exige aceite — consentimento).
-  await ctxAna.request.post(`${API}/workspaces/${ws.id}/invites`, {
-    data: { email: bruno.email, role: 'member' },
+  // Por link: conta recém-criada não recebe no app o token do convite por e-mail (ADR 0044).
+  const convite = await ctxAna.request.post(`${API}/workspaces/${ws.id}/invites/link`, {
+    data: { role: 'member' },
   });
-  const avisos = await (await ctxBruno.request.get(`${API}/notifications`)).json();
-  const token = avisos.items.find((n: { invite_token?: string }) => n.invite_token)?.invite_token;
-  expect(token, 'Bruno recebeu o convite').toBeTruthy();
+  expect(convite.ok(), await convite.text()).toBeTruthy();
+  const { token } = await convite.json();
   expect((await ctxBruno.request.post(`${API}/invites/accept/${token}`)).ok()).toBeTruthy();
 
   // --- Ana cadastra o aluguel, dividido com o Bruno, PELA TELA -------------

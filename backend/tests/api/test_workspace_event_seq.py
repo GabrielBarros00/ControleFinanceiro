@@ -41,13 +41,13 @@ def test_event_seq_e_o_mesmo_do_websocket_e_sobe_com_a_mutacao(client, setup_dat
     ws, headers = setup_data["ws1"], setup_data["headers1"]
 
     antes = _seq_da_lista(client, headers, ws.id)
-    assert antes == _current_seq(ws.id)
+    assert antes == _current_seq(ws.id, None)[0]
 
     _lanca(client, setup_data, "Mercado")
 
     depois = _seq_da_lista(client, headers, ws.id)
     assert depois > antes
-    assert depois == _current_seq(ws.id)
+    assert depois == _current_seq(ws.id, None)[0]
 
 
 def test_a_leitura_de_um_espaco_tambem_traz_o_seq(client, setup_data):
@@ -59,4 +59,4 @@ def test_a_leitura_de_um_espaco_tambem_traz_o_seq(client, setup_data):
     # Depois de duas mutações o seq não pode ser 0: um campo que ficasse no
     # default passaria neste teste só se o WebSocket também dissesse 0.
     assert um["event_seq"] >= 2
-    assert um["event_seq"] == _current_seq(ws.id)
+    assert um["event_seq"] == _current_seq(ws.id, None)[0]
