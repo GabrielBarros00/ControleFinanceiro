@@ -40,6 +40,11 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
   sem permanecer esmaecidos enquanto já estão habilitados.
 - O componente das conversas com IA foi reconstruído com as dependências novas.
 
+### Relatórios mais rápidos
+
+- O relatório pessoal lê o período inteiro de uma vez, em vez de repetir as mesmas
+  consultas para cada mês. Os valores não mudam.
+
 ### Agentes de IA conectam à sua conta (MCP)
 
 Dá para usar o app conversando: "quanto gastei com alimentação este mês?",
