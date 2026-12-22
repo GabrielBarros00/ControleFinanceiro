@@ -25,7 +25,6 @@ from app.api.routes.auth import get_current_user
 from app.core.config import settings
 from app.db.session import get_session
 from app.models.audit import ActionType, AuditLog
-from app.models.refresh_session import RefreshSession
 from app.models.registration_invite import RegistrationInvite
 from app.models.user import PlatformRole, User, platform_level
 from app.models.workspace import (
@@ -49,6 +48,7 @@ from app.services import admin_metrics, app_settings, registration_service
 from app.services.audit_service import AuditService
 from app.services import email_templates
 from app.services.email_service import EmailService
+from app.services.session_service import revoke_all_user_sessions
 from app.services.smtp_transport import ErroDeEnvio
 
 logger = structlog.get_logger("app.admin")
@@ -386,22 +386,13 @@ def patch_user(
 
 def _revoga_sessoes(db: Session, alvo: User) -> int:
     """Revoga as sessões vivas. Só `flush` — o commit é do chamador."""
-    agora = datetime.now(UTC)
-    sessoes = db.exec(
-        select(RefreshSession).where(
-            RefreshSession.user_id == alvo.id,
-            RefreshSession.revoked_at.is_(None),
-        )
-    ).all()
-    for sessao in sessoes:
-        sessao.revoked_at = agora
-        db.add(sessao)
+    quantas = revoke_all_user_sessions(db, alvo.id)
     # "Perdi o notebook" vale também para as conexões de IA (ADR 0035): um token
     # MCP é uma sessão como outra qualquer, só que de um aplicativo.
     from app.services.oauth.tokens import revoke_all_user_grants
     revoke_all_user_grants(db, alvo.id, "admin")
     db.flush()
-    return len(sessoes)
+    return quantas
 
 
 @router.post("/users/{user_id}/revoke-sessions", response_model=RevokeSessionsRead)

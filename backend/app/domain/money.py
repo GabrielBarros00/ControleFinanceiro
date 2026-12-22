@@ -1,6 +1,6 @@
 from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP, InvalidOperation
 from enum import Enum
-from typing import List, Union
+from typing import List, Optional, Tuple, Union
 
 class Currency(str, Enum):
     """Atalhos para as moedas mais usadas nos testes e no domínio.
@@ -20,6 +20,28 @@ CurrencyCode = Union[Currency, str]
 
 class MoneyError(Exception):
     pass
+
+#: Teto de `Numeric(20, 2)`, o tipo de todas as colunas de valor.
+_TETO_DA_COLUNA = Decimal(10) ** 18
+
+
+def valor_importado(bruto: Decimal) -> Tuple[Decimal, Optional[str]]:
+    """O valor de uma linha de importação em centavos, ou o motivo da recusa.
+
+    `Decimal` aceita "NaN" e "Infinity", que derrubavam o lote inteiro com erro 500, e
+    um valor abaixo de meio centavo virava um lançamento de R$ 0,00. Devolve
+    `(valor, None)` ou `(0, motivo)`: nenhuma linha some calada (ADR 0008). O sinal é
+    decisão de quem chama.
+    """
+    if not bruto.is_finite():
+        return Decimal("0.00"), "valor não é um número válido"
+    if abs(bruto) >= _TETO_DA_COLUNA:
+        return Decimal("0.00"), "valor grande demais"
+    valor = bruto.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if bruto and not valor:
+        return Decimal("0.00"), "valor menor que um centavo"
+    return valor, None
+
 
 class Money:
     def __init__(
