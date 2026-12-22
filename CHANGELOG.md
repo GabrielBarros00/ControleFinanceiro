@@ -40,6 +40,12 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
   sem permanecer esmaecidos enquanto já estão habilitados.
 - O componente das conversas com IA foi reconstruído com as dependências novas.
 
+### Importação e busca
+
+- Um valor inválido no arquivo não derruba mais a importação inteira: só aquela linha
+  fica de fora, com o motivo. Valores abaixo de um centavo também são recusados.
+- A busca não mostra mais rendas, acertos e cartões excluídos.
+
 ### Agentes de IA conectam à sua conta (MCP)
 
 Dá para usar o app conversando: "quanto gastei com alimentação este mês?",
