@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.schemas.common import MessageRead
 from app.api.router import router
+from app.core.concorrencia import LimiteDeRequisicoes, limite_para_o_pool
 from app.core.config import settings
 from sqlalchemy.exc import DataError
 
@@ -322,6 +323,14 @@ def _e_administrador(request: Request) -> bool:
             )
     except Exception:
         return False
+
+
+# Por fora da manutenção, que também consulta o banco, e por dentro do log, para o
+# 503 da sobrecarga aparecer nele.
+app.add_middleware(
+    LimiteDeRequisicoes,
+    limite=limite_para_o_pool(settings.DB_POOL_SIZE, settings.DB_MAX_OVERFLOW),
+)
 
 
 @app.middleware("http")

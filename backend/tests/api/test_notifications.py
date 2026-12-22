@@ -26,7 +26,8 @@ def _headers(user: User) -> dict:
 @pytest.fixture
 def cena(db_session: Session, override_get_session):
     dono = User(name="Dono", email="dono@n.com", password_hash="h")
-    convidado = User(name="Convidado", email="convidado@n.com", password_hash="h")
+    convidado = User(name="Convidado", email="convidado@n.com", password_hash="h",
+                     email_verified_at=datetime.now(UTC))
     estranho = User(name="Estranho", email="estranho@n.com", password_hash="h")
     ws = Workspace(name="Casa")
     db_session.add_all([dono, convidado, estranho, ws])

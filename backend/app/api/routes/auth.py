@@ -59,6 +59,9 @@ from app.services.oauth.tokens import revoke_all_user_grants
 from app.core.rate_limit import rate_limit_account, rate_limit_auth
 from app.models.audit import ActionType
 from app.services.audit_service import AuditService
+from app.services.email_ownership import (
+    assume_conta_pelo_dono, confirma_email, corpo_do_aviso_de_convite,
+)
 from app.services.email_service import EmailService
 from app.services.category_service import seed_default_categories
 from app.services.event_service import publish_event
@@ -215,6 +218,13 @@ def _setup_default_workspace(db: Session, user: User) -> Workspace:
     return workspace
 
 
+def _convite_expirado(invite: WorkspaceInvite, agora: datetime) -> bool:
+    expira = invite.expires_at
+    if expira.tzinfo is None:
+        expira = expira.replace(tzinfo=UTC)
+    return expira < agora
+
+
 def _resolve_pending_invites(
     db: Session, user: User, accept_token: Optional[str] = None
 ) -> None:
@@ -240,14 +250,16 @@ def _resolve_pending_invites(
             WorkspaceInvite.status == InviteStatus.pending,
         )
     ).all()
-    if not invites:
-        return
+    # O token só sai no e-mail do convite: chegar com ele prova a posse do endereço.
+    # Sem a prova, o aviso abaixo não leva o token — quem se cadastrou com o e-mail
+    # de outra pessoa entraria no espaço dela com um clique (ADR 0044).
+    if accept_token and any(
+        invite.token == accept_token and not _convite_expirado(invite, now) for invite in invites
+    ):
+        confirma_email(db, user)
 
     for invite in invites:
-        expires_at = invite.expires_at
-        if expires_at.tzinfo is None:
-            expires_at = expires_at.replace(tzinfo=UTC)
-        if expires_at < now:
+        if _convite_expirado(invite, now):
             continue
 
         if accept_token and invite.token == accept_token:
@@ -274,15 +286,12 @@ def _resolve_pending_invites(
                 if inviter and workspace
                 else "Você tem um convite para um workspace"
             ),
-            body=(
-                # A coluna é String(20): vindo do banco, `role` pode ser str crua
-                # em vez do enum — daí o getattr em vez de `.value` direto.
-                f"Você foi convidado como {getattr(invite.role, 'value', invite.role)}. "
-                "Aceite para começar a ver e lançar as despesas compartilhadas."
-            ),
+            # A coluna é String(20): vindo do banco, `role` pode ser str crua em vez
+            # do enum — daí o getattr em vez de `.value` direto.
+            body=corpo_do_aviso_de_convite(getattr(invite.role, "value", invite.role), user),
             workspace_id=invite.workspace_id,
             workspace_name=workspace.name if workspace else None,
-            invite_token=invite.token,
+            invite_token=invite.token if user.email_verified_at else None,
         )
     db.flush()
 
@@ -1003,6 +1012,7 @@ def reset_password(
 
     user.password_hash = get_password_hash(data.new_password)
     db.add(user)
+    confirma_email(db, user)  # o link chegou pelo e-mail da conta
 
     # Recuperação de conta é o caso em que a sessão do atacante PRECISA cair:
     # revoga tudo e limpa os cookies deste navegador (o fluxo termina no login).
@@ -1161,7 +1171,8 @@ def google_callback(
     # O Google pode devolver o e-mail com a caixa que o usuário digitou no
     # cadastro dele — normaliza para casar com a conta local.
     email = normalize_email(info.get("email"))
-    if not email or info.get("email_verified") is False:
+    # Só `True` serve: campo ausente não é prova de que o e-mail foi verificado.
+    if not email or info.get("email_verified") is not True:
         return fail("google_email_nao_verificado")
 
     user = db.exec(select(User).where(User.email == email)).first()
@@ -1188,6 +1199,7 @@ def google_callback(
             # pode ser um endereço do Google, e obrigá-lo a criar senha local só
             # para nascer superadmin seria uma exigência sem motivo.
             platform_role=PlatformRole.superadmin if e_bootstrap else PlatformRole.user,
+            email_verified_at=datetime.now(UTC),
         )
         db.add(user)
         db.flush()
@@ -1215,6 +1227,8 @@ def google_callback(
     elif user.deleted_at is not None or not user.is_active:
         # Mesma regra do login local: conta desativada não recebe sessão
         return fail("conta_desativada")
+    elif user.email_verified_at is None:
+        assume_conta_pelo_dono(db, user, OAUTH_PASSWORD_SENTINEL)
 
     # A foto do Google, uma vez só. `info["picture"]` chegava em toda resposta do
     # userinfo desde sempre e era simplesmente descartado — quem entrava com o

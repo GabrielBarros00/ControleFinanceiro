@@ -48,21 +48,15 @@ test.describe('Tempo real entre dois usuários', () => {
     const [wsB] = await getWorkspaces(contextB);
     await finishOnboarding(contextB, wsB.id);
 
-    // A renomeia o próprio workspace e convida B. O convite NÃO adiciona
-    // ninguém: desde o consentimento no convite (E15), quem já tem conta recebe
-    // uma notificação e precisa ACEITAR — convidar não dá a si mesmo uma plateia
-    // para as finanças alheias. O token do aceite chega pela notificação.
+    // A renomeia o próprio workspace e convida B, que precisa ACEITAR (E15).
     await contextA.request.put(`${API}/workspaces/${wsA.id}`, { data: { name: sharedWsName } });
-    const invite = await contextA.request.post(`${API}/workspaces/${wsA.id}/invites`, {
-      data: { email: userB.email, role: 'member' },
+    // Por link: conta recém-criada não recebe no app o token do convite por e-mail (ADR 0044).
+    const convite = await contextA.request.post(`${API}/workspaces/${wsA.id}/invites/link`, {
+      data: { role: 'member' },
     });
-    expect(invite.ok()).toBeTruthy();
-    expect((await invite.json()).status).toBe('invite_sent');
-
-    const avisos = await (await contextB.request.get(`${API}/notifications`)).json();
-    const convite = avisos.items.find((n: { invite_token?: string }) => n.invite_token);
-    expect(convite, 'B recebeu a notificação do convite').toBeTruthy();
-    const aceite = await contextB.request.post(`${API}/invites/accept/${convite.invite_token}`);
+    expect(convite.ok(), await convite.text()).toBeTruthy();
+    const { token } = await convite.json();
+    const aceite = await contextB.request.post(`${API}/invites/accept/${token}`);
     expect(aceite.ok()).toBeTruthy();
 
     // --- Ambos abrem o app ---
