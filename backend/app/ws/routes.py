@@ -4,11 +4,13 @@ import asyncio
 import logging
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from sqlalchemy import exists, true
 from sqlmodel import select
 from starlette.concurrency import run_in_threadpool
 
 from app.core.jwt import decode_token
 from app.db.session import session_scope
+from app.models.refresh_session import RefreshSession
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMembership
 from app.services.session_service import sessao_viva
@@ -80,16 +82,25 @@ def _authorize(
         return user.id, True, sid
 
 
-def _current_seq(workspace_id: int) -> Optional[int]:
-    """Seq atual do workspace, lido DEPOIS de o socket entrar na sala.
+def _current_seq(workspace_id: int, sid: Optional[str]) -> Tuple[Optional[int], bool]:
+    """(seq atual do workspace, sessão encerrada?), DEPOIS de o socket entrar na sala.
 
-    None = o workspace deixou de existir entre a autorização e esta leitura.
+    Seq None = o workspace deixou de existir entre a autorização e esta leitura. A
+    sessão é conferida de novo porque um logout nesse intervalo não teria achado este
+    socket na sala para fechar (ADR 0045).
     """
+    viva = (
+        true()
+        if sid is None
+        else exists().where(RefreshSession.family_id == sid, RefreshSession.revoked_at.is_(None))
+    )
     with session_scope() as session:
-        workspace = session.get(Workspace, workspace_id)
-        if not workspace or workspace.deleted_at is not None:
-            return None
-        return workspace.event_seq
+        linha = session.exec(
+            select(Workspace.event_seq, viva).where(
+                Workspace.id == workspace_id, Workspace.deleted_at.is_(None)
+            )
+        ).first()
+    return (None, False) if linha is None else (linha[0], not linha[1])
 
 
 @router.websocket("/ws/workspaces/{workspace_id}")
@@ -125,16 +136,12 @@ async def workspace_events(websocket: WebSocket, workspace_id: int):
     manager.connect(workspace_id, websocket, user_id, sid)
 
     try:
-        # Confere de novo, agora dentro da sala: um logout ou uma remoção entre a
-        # primeira conferência e a entrada não teria achado este socket para fechar.
-        ainda, has_access, _ = await run_in_threadpool(_authorize, workspace_id, token)
-        if ainda is None or not has_access:
-            await websocket.close(code=WS_UNAUTHORIZED if ainda is None else WS_FORBIDDEN)
-            return
-
         # Daqui para frente NÃO fica sessão de banco aberta: cada leitura abre e
         # fecha a sua, e o socket vive só com valores em memória.
-        current_seq = await run_in_threadpool(_current_seq, workspace_id)
+        current_seq, encerrada = await run_in_threadpool(_current_seq, workspace_id, sid)
+        if encerrada:
+            await websocket.close(code=WS_UNAUTHORIZED)
+            return
         if current_seq is None:
             await websocket.close(code=WS_FORBIDDEN)
             return
