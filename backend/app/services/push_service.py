@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import base64
 from datetime import datetime, timedelta, UTC
+from ipaddress import ip_address
 from typing import Optional
 from urllib.parse import urlparse
 
@@ -42,6 +43,7 @@ from sqlmodel import Session, select
 
 from app.core.config import settings
 from app.models.push_subscription import PushSubscription
+from app.services.oauth.cimd_fetch import MAX_ENDERECOS, _ip_publico, _resolve, _url_no_ip
 
 logger = structlog.get_logger(__name__)
 
@@ -92,6 +94,61 @@ def _chave_privada() -> ec.EllipticCurvePrivateKey:
     return ec.derive_private_key(escalar, ec.SECP256R1())
 
 
+def endpoint_aceito(endpoint: str) -> bool:
+    """O endereço tem a forma de um serviço de push? (sem rede)
+
+    Quem manda o endpoint é o navegador da pessoa, e o servidor faz um POST nele. Sem
+    esta conferência, bastava estar logado para mirar a rede interna do servidor.
+    """
+    try:
+        partes = urlparse(endpoint)
+        porta = partes.port
+        anfitriao = partes.hostname or ""
+    except ValueError:
+        return False
+    if (
+        partes.scheme != "https"
+        or porta not in (None, 443)
+        or partes.username
+        or partes.password
+        or "." not in anfitriao
+    ):
+        return False
+    try:
+        ip_address(anfitriao)
+    except ValueError:
+        return True
+    return False  # serviço de push tem nome, não IP
+
+
+def _posta(endpoint: str, corpo: bytes, cabecalhos: dict[str, str]) -> httpx.Response:
+    """POST no IP JÁ CONFERIDO como público, com o nome original no `Host` e no SNI.
+
+    A mesma defesa do `cimd_fetch`: resolver uma vez e conectar nesse IP impede que o
+    DNS responda público na conferência e interno na conexão. Redirecionamento não é
+    seguido (padrão do `httpx`).
+    """
+    if not endpoint_aceito(endpoint):
+        raise EnderecoRecusado("o endereço da inscrição não é de um serviço de push")
+    url = httpx.URL(endpoint)
+    host = url.raw_host.decode("ascii")
+    enderecos = _resolve(host)
+    if not enderecos or not all(_ip_publico(ip) for ip in enderecos):
+        raise EnderecoRecusado("o endereço da inscrição não é público")
+    with httpx.Client(timeout=_TIMEOUT, trust_env=False) as cliente:
+        for ip in enderecos[:MAX_ENDERECOS]:
+            try:
+                return cliente.post(
+                    _url_no_ip(ip, url.raw_path.decode("ascii")),
+                    content=corpo,
+                    headers={**cabecalhos, "Host": host},
+                    extensions={"sni_hostname": host},
+                )
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                falha = exc
+    raise falha
+
+
 def _cabecalho_vapid(endpoint: str) -> str:
     """`Authorization: vapid t=<jwt>, k=<chave pública>`.
 
@@ -113,6 +170,10 @@ def _cabecalho_vapid(endpoint: str) -> str:
     return f"vapid t={token}, k={settings.VAPID_PUBLIC_KEY}"
 
 
+class EnderecoRecusado(ValueError):
+    """O endpoint aponta para onde o servidor não deve ir."""
+
+
 class InscricaoMorta(Exception):
     """O serviço de push disse que esta inscrição não existe mais (404/410)."""
 
@@ -132,16 +193,15 @@ def enviar_para_inscricao(inscricao: PushSubscription, corpo: bytes) -> None:
         version="aes128gcm",
     )
 
-    resposta = httpx.post(
+    resposta = _posta(
         inscricao.endpoint,
-        content=cifrado,
-        headers={
+        cifrado,
+        {
             "Authorization": _cabecalho_vapid(inscricao.endpoint),
             "Content-Encoding": "aes128gcm",
             "Content-Type": "application/octet-stream",
             "TTL": str(_TTL_SEGUNDOS),
         },
-        timeout=_TIMEOUT,
     )
 
     # 404/410 é a resposta definitiva de que o navegador desinstalou o app ou

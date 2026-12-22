@@ -345,14 +345,21 @@ def test_google_callback_bad_state(override_get_session, google_configured):
     assert "error=google_state_invalido" in res.headers["location"]
 
 
-def test_login_oauth_only_account_gets_clear_error(db_session: Session, override_get_session):
-    user = User(name="OAuth", email="oauthonly@example.com", password_hash=auth_module.OAUTH_PASSWORD_SENTINEL)
-    db_session.add(user)
+def test_login_nao_revela_quem_tem_conta(db_session: Session, override_get_session, monkeypatch):
+    """E-mail inexistente, conta só do Google e senha errada: a mesma resposta."""
+    monkeypatch.setattr(auth_module, "_google_configured", lambda: True)
+    db_session.add(User(name="OAuth", email="oauthonly@example.com", password_hash=auth_module.OAUTH_PASSWORD_SENTINEL))
+    db_session.add(User(name="Local", email="local@example.com", password_hash=get_password_hash("senha-certa")))
     db_session.commit()
     client.cookies.clear()
-    res = client.post("/api/v1/auth/login", json={"email": "oauthonly@example.com", "password": "whatever"})
-    assert res.status_code == 401
-    assert "Google" in res.json()["error"]["message"]
+    respostas = [
+        client.post("/api/v1/auth/login", json={"email": email, "password": "whatever"})
+        for email in ("oauthonly@example.com", "local@example.com", "ninguem@example.com")
+    ]
+    assert {r.status_code for r in respostas} == {401}
+    mensagens = {r.json()["error"]["message"] for r in respostas}
+    assert len(mensagens) == 1
+    assert "Google" in mensagens.pop()  # quem só usa o Google continua orientado
 
 
 def test_google_volta_ao_destino_interno_pedido(

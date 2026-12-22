@@ -6,7 +6,7 @@ Rotas PESSOAIS: o recorte é o próprio usuário, então o gate é só
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, Response, status
-from pydantic import ConfigDict, BaseModel, Field
+from pydantic import ConfigDict, BaseModel, Field, field_validator
 from sqlmodel import Session
 
 from app.api.routes.auth import get_current_user
@@ -42,6 +42,13 @@ class PushSubscribe(BaseModel):
     model_config = ConfigDict(extra="forbid")
     endpoint: str = Field(max_length=2000)
     keys: PushKeys
+
+    @field_validator("endpoint")
+    @classmethod
+    def _servico_de_push(cls, valor: str) -> str:
+        if not push_service.endpoint_aceito(valor):
+            raise ValueError("Endereço de notificação inválido.")
+        return valor
 
 
 class PushUnsubscribe(BaseModel):
