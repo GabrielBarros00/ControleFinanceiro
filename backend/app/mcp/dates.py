@@ -44,7 +44,7 @@ CivilDate = Annotated[
     WithJsonSchema({
         "type": "string",
         "format": "date",
-        "description": "Dia civil no fuso da conta (ver profile_get.timezone), formato YYYY-MM-DD.",
+        "description": "Dia YYYY-MM-DD, no fuso da conta.",
     }),
 ]
 

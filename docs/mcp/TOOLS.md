@@ -706,8 +706,8 @@ Não use quando: precisar dos dados para responder ou analisar (use a tool de da
 | `space_id` | integer | não |  |
 | `month` | string | não | Mês de competência no formato YYYY-MM. (padrão `^\d{4}-(0[1-9]|1[0-2])$`) |
 | `text` | string | não | mín. 1, máx. 80 |
-| `date_from` | data `YYYY-MM-DD` | não | Dia civil no fuso da conta (ver profile_get.timezone), formato YYYY-MM-DD. |
-| `date_to` | data `YYYY-MM-DD` | não | Dia civil no fuso da conta (ver profile_get.timezone), formato YYYY-MM-DD. |
+| `date_from` | data `YYYY-MM-DD` | não | Dia YYYY-MM-DD, no fuso da conta. |
+| `date_to` | data `YYYY-MM-DD` | não | Dia YYYY-MM-DD, no fuso da conta. |
 | `card` | string | não | máx. 120 |
 | `category` | string | não | máx. 120 |
 | `tag` | string | não | máx. 60 |
@@ -750,7 +750,7 @@ Gere uma idempotency_key nova para cada despesa e reutilize-a só ao repetir a m
 
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
-| `idempotency_key` | string | sim | UUID novo por pedido. Repita a MESMA chave só ao reenviar a mesma chamada após erro de rede: nada é criado em dobro. (mín. 8, máx. 100, padrão `^[A-Za-z0-9._:-]+$`) |
+| `idempotency_key` | string | sim | UUID novo por pedido; repita a MESMA só ao reenviar a mesma chamada após erro de rede. (mín. 8, máx. 100, padrão `^[A-Za-z0-9._:-]+$`) |
 | `title` | string | sim | Descrição curta, como aparece na lista (ex.: "Gasolina"). (mín. 1, máx. 200) |
 | `amount` | string | não | Valor TOTAL da compra (nas parceladas, o total, não a parcela). Com `items` pode ser omitido (= itens + ajustes); se vier, tem de fechar com eles. Ex.: "89.90". (padrão `^\d{1,16}([.,]\d{1,2})?$`) |
 | `date` | data `YYYY-MM-DD` | não | Dia da compra. Omitido = hoje (profile_get.today). |
@@ -770,11 +770,11 @@ Gere uma idempotency_key nova para cada despesa e reutilize-a só ao repetir a m
 | `settled` | boolean | não | Já foi paga? Omitido = o app decide pela data (passado = pago; futuro = a pagar). Não se aplica a cartão. |
 | `paid_by` | string | não | Quem pagou (nome de um membro do espaço). Omitido = você. (máx. 120) |
 | `paid_by_id` | integer | não |  |
-| `account` | string | não | Conta de onde saiu o dinheiro (só quando quem pagou foi você; não use para cartão). (máx. 120) |
+| `account` | string | não | Conta de onde saiu (só se você pagou; não use para cartão). (máx. 120) |
 | `account_id` | integer | não |  |
-| `split_with` | lista de string | não | Divide em partes IGUAIS entre você e estas pessoas (nomes de membros do espaço). Ex.: ["João"] = metade sua, metade do João. (máx. 20) |
+| `split_with` | lista de string | não | Partes IGUAIS entre você e estes membros do espaço. Ex.: ["João"] = metade sua, metade do João. (máx. 20) |
 | `split_with_ids` | lista de integer | não | máx. 20 |
-| `split` | lista de objeto | não | Divisão desigual: a parte de CADA participante (inclua você, se tiver parte). Todas por valor (somando o total) ou todas por percentual (somando 100). (mín. 1, máx. 20) |
+| `split` | lista de objeto | não | Divisão desigual: a parte de CADA um (inclua você, se tiver parte). Todas por valor (somando o total) ou todas por percentual (somando 100). (mín. 1, máx. 20) |
 | `items` | lista de objeto | não | Itens da nota. Item sem divisão própria (owner/split_with/split) segue a do lançamento. (mín. 1, máx. 200) |
 | `adjustments` | lista de objeto | não | Desconto, frete, taxa… que fecham itens com o total. (máx. 20) |
 
@@ -830,7 +830,7 @@ Despesa paga não muda até ser reaberta (`status=confirmed`); cancelada é defi
 | `description` | string | não | Texto novo; "" apaga a observação. (máx. 2000) |
 | `amount` | string | não | Novo valor total, na moeda DA COMPRA: a de `currency`, se informada; senão a original (`foreign.original_currency`) quando o lançamento foi convertido. Ex.: "89.90". (padrão `^\d{1,16}([.,]\d{1,2})?$`) |
 | `currency` | string | não | Moeda ISO 4217 da compra (ex.: USD). Estrangeira é convertida para a moeda do espaço na data (PTAX; IOF no cartão). (padrão `^[A-Za-z]{3}$`) |
-| `date` | data `YYYY-MM-DD` | não | Dia civil no fuso da conta (ver profile_get.timezone), formato YYYY-MM-DD. |
+| `date` | data `YYYY-MM-DD` | não | Dia YYYY-MM-DD, no fuso da conta. |
 | `category` | string | não | Nova categoria (existente no espaço). (máx. 120) |
 | `category_id` | integer | não |  |
 | `remove_category` | boolean | não | true = deixa o lançamento sem categoria. |
@@ -845,14 +845,14 @@ Despesa paga não muda até ser reaberta (`status=confirmed`); cancelada é defi
 | `status` | `confirmed` \| `cancelled` | não | `cancelled` = cancelar (definitivo: deixa de contar, continua visível); `confirmed` = reabrir despesa marcada como paga. |
 | `paid_by` | string | não | Quem pagou (nome de um membro do espaço). Omitido = você. (máx. 120) |
 | `paid_by_id` | integer | não |  |
-| `account` | string | não | Conta de onde saiu o dinheiro (só quando quem pagou foi você; não use para cartão). (máx. 120) |
+| `account` | string | não | Conta de onde saiu (só se você pagou; não use para cartão). (máx. 120) |
 | `account_id` | integer | não |  |
-| `split_with` | lista de string | não | Divide em partes IGUAIS entre você e estas pessoas (nomes de membros do espaço). Ex.: ["João"] = metade sua, metade do João. (máx. 20) |
+| `split_with` | lista de string | não | Partes IGUAIS entre você e estes membros do espaço. Ex.: ["João"] = metade sua, metade do João. (máx. 20) |
 | `split_with_ids` | lista de integer | não | máx. 20 |
-| `split` | lista de objeto | não | Divisão desigual: a parte de CADA participante (inclua você, se tiver parte). Todas por valor (somando o total) ou todas por percentual (somando 100). (mín. 1, máx. 20) |
+| `split` | lista de objeto | não | Divisão desigual: a parte de CADA um (inclua você, se tiver parte). Todas por valor (somando o total) ou todas por percentual (somando 100). (mín. 1, máx. 20) |
 | `items` | lista de objeto | não | Substitui TODOS os itens da nota (mande a lista completa). Mesmo formato de transactions_create. (mín. 1, máx. 200) |
 | `adjustments` | lista de objeto | não | Substitui os ajustes (só junto com `items`; [] remove). (máx. 20) |
-| `expected_version` | string | não | A `version` lida. Se o registro mudou desde então, volta CONFLICT em vez de sobrescrever. (mín. 6, máx. 40, padrão `^[0-9a-f]+$`) |
+| `expected_version` | string | não | A `version` lida; se o registro mudou, volta CONFLICT. (mín. 6, máx. 40, padrão `^[0-9a-f]+$`) |
 
 **Saída (`structuredContent`)**: `transaction`, `previous`, `changed`, `installments`
 
@@ -900,7 +900,7 @@ Se o lançamento tiver anexos (recibos), eles seriam apagados para sempre: a too
 |---|---|---|---|
 | `transaction_id` | integer | sim |  |
 | `scope` | `installment` \| `purchase` | não | Parcelada: `installment` exclui só esta parcela; `purchase` exclui todas as parcelas em aberto da compra. |
-| `expected_version` | string | não | A `version` lida. Se o registro mudou desde então, volta CONFLICT em vez de sobrescrever. (mín. 6, máx. 40, padrão `^[0-9a-f]+$`) |
+| `expected_version` | string | não | A `version` lida; se o registro mudou, volta CONFLICT. (mín. 6, máx. 40, padrão `^[0-9a-f]+$`) |
 
 **Saída (`structuredContent`)**: `deleted`, `skipped_paid`, `restorable`
 
@@ -997,7 +997,7 @@ Não use quando: não houver prévia confirmada pelo usuário nesta conversa.
 
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
-| `confirmation_token` | string | sim | O `confirmation_token` devolvido pela prévia (transactions_bulk_preview). (mín. 20, máx. 128, padrão `^cfm_cf_[A-Za-z0-9_-]+$`) |
+| `confirmation_token` | string | sim | O `confirmation_token` de transactions_bulk_preview. (mín. 20, máx. 128, padrão `^cfm_cf_[A-Za-z0-9_-]+$`) |
 
 **Saída (`structuredContent`)**: `action`, `count`, `transaction_ids`, `skipped`, `attachments_removed`, `replayed`
 
@@ -1023,7 +1023,7 @@ Não use quando: não houver prévia confirmada; para trocar a categoria de um l
 
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
-| `confirmation_token` | string | sim | O `confirmation_token` devolvido pela prévia (transactions_bulk_preview). (mín. 20, máx. 128, padrão `^cfm_cf_[A-Za-z0-9_-]+$`) |
+| `confirmation_token` | string | sim | O `confirmation_token` de transactions_bulk_preview. (mín. 20, máx. 128, padrão `^cfm_cf_[A-Za-z0-9_-]+$`) |
 
 **Saída (`structuredContent`)**: `action`, `count`, `transaction_ids`, `skipped`, `attachments_removed`, `replayed`
 
@@ -1049,7 +1049,7 @@ Não use quando: não houver prévia confirmada; para excluir (transactions_bulk
 
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
-| `confirmation_token` | string | sim | O `confirmation_token` devolvido pela prévia (transactions_bulk_preview). (mín. 20, máx. 128, padrão `^cfm_cf_[A-Za-z0-9_-]+$`) |
+| `confirmation_token` | string | sim | O `confirmation_token` de transactions_bulk_preview. (mín. 20, máx. 128, padrão `^cfm_cf_[A-Za-z0-9_-]+$`) |
 
 **Saída (`structuredContent`)**: `action`, `count`, `transaction_ids`, `skipped`, `attachments_removed`, `replayed`
 
@@ -1115,7 +1115,7 @@ Não use quando: não houver confirmação do usuário, ou para despesa dividida
 | `space_id` | integer | não |  |
 | `account` | string | não | Extrato DE UMA CONTA sua (entradas, transferências, fatura). (máx. 120) |
 | `account_id` | integer | não |  |
-| `idempotency_key` | string | sim | UUID novo por pedido. Repita a MESMA chave só ao reenviar a mesma chamada após erro de rede: nada é criado em dobro. (mín. 8, máx. 100, padrão `^[A-Za-z0-9._:-]+$`) |
+| `idempotency_key` | string | sim | UUID novo por pedido; repita a MESMA só ao reenviar a mesma chamada após erro de rede. (mín. 8, máx. 100, padrão `^[A-Za-z0-9._:-]+$`) |
 | `label` | string | não | Nome do lote (ex.: "Extrato Itaú setembro"). (máx. 120) |
 | `rows` | lista de objeto | sim | mín. 1, máx. 200 |
 
@@ -1188,7 +1188,7 @@ Sem `amount`, paga o saldo inteiro. Pagamento acima do saldo é recusado.
 
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
-| `idempotency_key` | string | sim | UUID novo por pedido. Repita a MESMA chave só ao reenviar a mesma chamada após erro de rede: nada é criado em dobro. (mín. 8, máx. 100, padrão `^[A-Za-z0-9._:-]+$`) |
+| `idempotency_key` | string | sim | UUID novo por pedido; repita a MESMA só ao reenviar a mesma chamada após erro de rede. (mín. 8, máx. 100, padrão `^[A-Za-z0-9._:-]+$`) |
 | `card` | string | não | Cartão (nome). Omitido: seu único cartão. (máx. 120) |
 | `card_id` | integer | não |  |
 | `month` | string | não | Mês da fatura (YYYY-MM). Omitido: a única fatura fechada com saldo em aberto. (padrão `^\d{4}-(0[1-9]|1[0-2])$`) |
@@ -1225,7 +1225,7 @@ Contas em moedas diferentes exigem `to_amount` (quanto entrou): o app não inven
 
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
-| `idempotency_key` | string | sim | UUID novo por pedido. Repita a MESMA chave só ao reenviar a mesma chamada após erro de rede: nada é criado em dobro. (mín. 8, máx. 100, padrão `^[A-Za-z0-9._:-]+$`) |
+| `idempotency_key` | string | sim | UUID novo por pedido; repita a MESMA só ao reenviar a mesma chamada após erro de rede. (mín. 8, máx. 100, padrão `^[A-Za-z0-9._:-]+$`) |
 | `from_account` | string | não | Conta de origem (nome). (máx. 120) |
 | `from_account_id` | integer | não |  |
 | `to_account` | string | não | Conta de destino (nome). (máx. 120) |
@@ -1260,7 +1260,7 @@ Não use quando: faltar lançar despesas/rendas específicas — registre-as, qu
 
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
-| `idempotency_key` | string | sim | UUID novo por pedido. Repita a MESMA chave só ao reenviar a mesma chamada após erro de rede: nada é criado em dobro. (mín. 8, máx. 100, padrão `^[A-Za-z0-9._:-]+$`) |
+| `idempotency_key` | string | sim | UUID novo por pedido; repita a MESMA só ao reenviar a mesma chamada após erro de rede. (mín. 8, máx. 100, padrão `^[A-Za-z0-9._:-]+$`) |
 | `account` | string | não | Conta (nome). (máx. 120) |
 | `account_id` | integer | não |  |
 | `real_balance` | string | sim | O saldo REAL que o banco mostra (não a diferença). (padrão `^-?\d{1,16}([.,]\d{1,2})?$`) |
@@ -1346,7 +1346,7 @@ Não use quando: alguém te pagou uma dívida de despesa dividida (settlements_c
 
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
-| `idempotency_key` | string | sim | UUID novo por pedido. Repita a MESMA chave só ao reenviar a mesma chamada após erro de rede: nada é criado em dobro. (mín. 8, máx. 100, padrão `^[A-Za-z0-9._:-]+$`) |
+| `idempotency_key` | string | sim | UUID novo por pedido; repita a MESMA só ao reenviar a mesma chamada após erro de rede. (mín. 8, máx. 100, padrão `^[A-Za-z0-9._:-]+$`) |
 | `title` | string | sim | Ex.: "Salário", "Freela site". (mín. 1, máx. 200) |
 | `amount` | string | sim | Decimal em texto, até 2 casas. Ex.: "89.90". (padrão `^\d{1,16}([.,]\d{1,2})?$`) |
 | `date` | data `YYYY-MM-DD` | não | Data da renda (competência). Omitido = hoje. |
@@ -1392,7 +1392,7 @@ Não use quando: for registrar uma renda nova (income_create).
 | `account_id` | integer | não |  |
 | `status` | `received` \| `expected` \| `cancelled` | não | `received` = caiu na conta (use `received_on`/`account` se souber); `expected` = desfaz o "recebi"; `cancelled` = não veio e não virá (definitivo, continua visível). |
 | `received_on` | data `YYYY-MM-DD` | não | Dia em que caiu (com status=received). Omitido = hoje. |
-| `expected_version` | string | não | A `version` lida. Se o registro mudou desde então, volta CONFLICT em vez de sobrescrever. (mín. 6, máx. 40, padrão `^[0-9a-f]+$`) |
+| `expected_version` | string | não | A `version` lida; se o registro mudou, volta CONFLICT. (mín. 6, máx. 40, padrão `^[0-9a-f]+$`) |
 
 **Saída (`structuredContent`)**: `income`, `previous`, `changed`
 
@@ -1425,7 +1425,7 @@ Não use quando: a renda prevista simplesmente não veio — aí é cancelar (in
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
 | `income_id` | integer | sim | ≥ 1 |
-| `expected_version` | string | não | A `version` lida. Se o registro mudou desde então, volta CONFLICT em vez de sobrescrever. (mín. 6, máx. 40, padrão `^[0-9a-f]+$`) |
+| `expected_version` | string | não | A `version` lida; se o registro mudou, volta CONFLICT. (mín. 6, máx. 40, padrão `^[0-9a-f]+$`) |
 
 **Saída (`structuredContent`)**: `deleted`
 
@@ -1480,7 +1480,7 @@ O valor não pode passar da dívida naquela direção. Num espaço em que você 
 
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
-| `idempotency_key` | string | sim | UUID novo por pedido. Repita a MESMA chave só ao reenviar a mesma chamada após erro de rede: nada é criado em dobro. (mín. 8, máx. 100, padrão `^[A-Za-z0-9._:-]+$`) |
+| `idempotency_key` | string | sim | UUID novo por pedido; repita a MESMA só ao reenviar a mesma chamada após erro de rede. (mín. 8, máx. 100, padrão `^[A-Za-z0-9._:-]+$`) |
 | `person` | string | não | A outra pessoa do acerto (membro do espaço). (máx. 120) |
 | `person_id` | integer | não |  |
 | `direction` | `they_paid_me` \| `i_paid_them` | sim | `they_paid_me` = a pessoa te pagou; `i_paid_them` = você pagou a pessoa. |
@@ -1546,7 +1546,7 @@ Mensal por padrão; `interval` = a cada N períodos; fim por data ou por nº de 
 
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
-| `idempotency_key` | string | sim | UUID novo por pedido. Repita a MESMA chave só ao reenviar a mesma chamada após erro de rede: nada é criado em dobro. (mín. 8, máx. 100, padrão `^[A-Za-z0-9._:-]+$`) |
+| `idempotency_key` | string | sim | UUID novo por pedido; repita a MESMA só ao reenviar a mesma chamada após erro de rede. (mín. 8, máx. 100, padrão `^[A-Za-z0-9._:-]+$`) |
 | `kind` | `expense` \| `income` | não | expense = despesa que se repete; income = renda que se repete (salário). |
 | `title` | string | sim | mín. 1, máx. 200 |
 | `amount` | string | sim | Valor de cada ocorrência. Ex.: "89.90". (padrão `^\d{1,16}([.,]\d{1,2})?$`) |
@@ -1577,11 +1577,11 @@ Mensal por padrão; `interval` = a cada N períodos; fim por data ou por nº de 
 | `notes` | string | não | Benefícios da assinatura. (máx. 1000) |
 | `paid_by` | string | não | Quem pagou (nome de um membro do espaço). Omitido = você. (máx. 120) |
 | `paid_by_id` | integer | não |  |
-| `account` | string | não | Conta de onde saiu o dinheiro (só quando quem pagou foi você; não use para cartão). (máx. 120) |
+| `account` | string | não | Conta de onde saiu (só se você pagou; não use para cartão). (máx. 120) |
 | `account_id` | integer | não |  |
-| `split_with` | lista de string | não | Divide em partes IGUAIS entre você e estas pessoas (nomes de membros do espaço). Ex.: ["João"] = metade sua, metade do João. (máx. 20) |
+| `split_with` | lista de string | não | Partes IGUAIS entre você e estes membros do espaço. Ex.: ["João"] = metade sua, metade do João. (máx. 20) |
 | `split_with_ids` | lista de integer | não | máx. 20 |
-| `split` | lista de objeto | não | Divisão desigual: a parte de CADA participante (inclua você, se tiver parte). Todas por valor (somando o total) ou todas por percentual (somando 100). (mín. 1, máx. 20) |
+| `split` | lista de objeto | não | Divisão desigual: a parte de CADA um (inclua você, se tiver parte). Todas por valor (somando o total) ou todas por percentual (somando 100). (mín. 1, máx. 20) |
 
 **Saída (`structuredContent`)**: `recurring`, `previous`, `changed`, `replayed`
 
@@ -1651,12 +1651,12 @@ Não use quando: quiser mudar uma única ocorrência (transactions_update nela).
 | `notes` | string | não | Benefícios da assinatura. (máx. 1000) |
 | `paid_by` | string | não | Quem pagou (nome de um membro do espaço). Omitido = você. (máx. 120) |
 | `paid_by_id` | integer | não |  |
-| `account` | string | não | Conta de onde saiu o dinheiro (só quando quem pagou foi você; não use para cartão). (máx. 120) |
+| `account` | string | não | Conta de onde saiu (só se você pagou; não use para cartão). (máx. 120) |
 | `account_id` | integer | não |  |
-| `split_with` | lista de string | não | Divide em partes IGUAIS entre você e estas pessoas (nomes de membros do espaço). Ex.: ["João"] = metade sua, metade do João. (máx. 20) |
+| `split_with` | lista de string | não | Partes IGUAIS entre você e estes membros do espaço. Ex.: ["João"] = metade sua, metade do João. (máx. 20) |
 | `split_with_ids` | lista de integer | não | máx. 20 |
-| `split` | lista de objeto | não | Divisão desigual: a parte de CADA participante (inclua você, se tiver parte). Todas por valor (somando o total) ou todas por percentual (somando 100). (mín. 1, máx. 20) |
-| `expected_version` | string | não | A `version` lida. Se o registro mudou desde então, volta CONFLICT em vez de sobrescrever. (mín. 6, máx. 40, padrão `^[0-9a-f]+$`) |
+| `split` | lista de objeto | não | Divisão desigual: a parte de CADA um (inclua você, se tiver parte). Todas por valor (somando o total) ou todas por percentual (somando 100). (mín. 1, máx. 20) |
+| `expected_version` | string | não | A `version` lida; se o registro mudou, volta CONFLICT. (mín. 6, máx. 40, padrão `^[0-9a-f]+$`) |
 
 **Saída (`structuredContent`)**: `recurring`, `previous`, `changed`, `replayed`
 
@@ -1691,7 +1691,7 @@ Não use quando: quiser pausar, mudar o valor ou o fim (recurring_update).
 | `recurring_id` | integer | sim | ≥ 1 |
 | `kind` | `expense` \| `income` | não |  |
 | `cancel_open_occurrences` | boolean | não | Só despesa: true = cancela também as ocorrências JÁ lançadas deste mês em diante que ainda não foram pagas. false (padrão) = o que já foi lançado fica como está. |
-| `expected_version` | string | não | A `version` lida. Se o registro mudou desde então, volta CONFLICT em vez de sobrescrever. (mín. 6, máx. 40, padrão `^[0-9a-f]+$`) |
+| `expected_version` | string | não | A `version` lida; se o registro mudou, volta CONFLICT. (mín. 6, máx. 40, padrão `^[0-9a-f]+$`) |
 
 **Saída (`structuredContent`)**: `deleted`, `cancelled_occurrences`
 
