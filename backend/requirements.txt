@@ -50,14 +50,14 @@ dnspython==2.9.2
     # via email-validator
 email-validator==2.4.0
     # via pydantic
-fastapi==0.168.0
+fastapi==0.168.3
     # via -r requirements.in
 h11==0.16.0
     # via
     #   httpcore
     #   httpcore2
     #   uvicorn
-http-ece==1.2.2
+http-ece==1.2.3
     # via -r requirements.in
 httpcore==1.0.9
     # via httpx
@@ -83,9 +83,9 @@ mako==1.4.3
     # via alembic
 markupsafe==3.0.4
     # via mako
-mcp==2.3.0
+mcp==2.4.0
     # via -r requirements.in
-mcp-types==2.3.0
+mcp-types==2.4.0
     # via mcp
 opentelemetry-api==1.45.2
     # via
@@ -121,7 +121,7 @@ python-dotenv==1.2.4
     #   -r requirements.in
     #   pydantic-settings
     #   uvicorn
-python-multipart==0.0.34
+python-multipart==0.0.37
     # via
     #   -r requirements.in
     #   mcp
@@ -140,11 +140,11 @@ sqlalchemy==2.1.10
     #   -r requirements.in
     #   alembic
     #   sqlmodel
-sqlmodel==0.0.50
+sqlmodel==0.0.51
     # via -r requirements.in
 sse-starlette==3.7.0
     # via mcp
-starlette==1.10.0
+starlette==1.11.2
     # via
     #   -r requirements.in
     #   fastapi
@@ -177,7 +177,7 @@ typing-inspection==0.4.5
     #   pydantic-settings
 tzdata==2026.6
     # via -r requirements.in
-uvicorn==0.56.0
+uvicorn==0.58.0
     # via
     #   -r requirements.in
     #   mcp
