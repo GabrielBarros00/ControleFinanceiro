@@ -25,7 +25,8 @@ interface NewTransactionDialogProps {
 // mesmo da edição — aqui pré-preenchido com os defaults de uma nova despesa.
 export function NewTransactionDialog({ open, onOpenChange }: NewTransactionDialogProps) {
   const { user } = useAuthStore();
-  const { create } = useTransactions();
+  // `false`: o diálogo fica montado em todas as telas e só precisa do `create`.
+  const { create } = useTransactions(undefined, false);
   const baseCurrency = useBaseCurrency();
   // Anexos escolhidos antes de existir id: esperam aqui e sobem no submit
   const [pendingFiles, setPendingFiles] = React.useState<File[]>([]);

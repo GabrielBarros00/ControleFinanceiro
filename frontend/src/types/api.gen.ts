@@ -3383,6 +3383,11 @@ export interface components {
              * @default []
              */
             entries: components["schemas"]["StatementLine"][];
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
         };
         /** AccountUndoResult */
         AccountUndoResult: {
@@ -12188,6 +12193,8 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string | null;
+                limit?: number | null;
+                offset?: number;
             };
             header?: never;
             path: {

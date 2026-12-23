@@ -155,6 +155,8 @@ class AccountStatementRead(BaseModel):
     opening_on: Optional[date] = None
     balance: Optional[Decimal] = None
     entries: List[StatementLine] = []
+    #: Linhas da janela pedida, antes do corte de `limit`/`offset`.
+    total: int = 0
 
 
 class TransferCreate(BaseModel):

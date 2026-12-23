@@ -74,6 +74,13 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
   sem permanecer esmaecidos enquanto já estão habilitados.
 - O componente das conversas com IA foi reconstruído com as dependências novas.
 
+### Listas longas
+
+- Contas a pagar e as despesas do mês em Dívidas aparecem de 50 em 50. Os totais
+  continuam sendo da lista inteira.
+- O extrato da conta começa pelo movimento mais recente e carrega de 100 em 100.
+- O app deixou de buscar a lista de lançamentos em telas que não a mostram.
+
 ### Relatórios mais rápidos
 
 - O relatório pessoal lê o período inteiro de uma vez, em vez de repetir as mesmas

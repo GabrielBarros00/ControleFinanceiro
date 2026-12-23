@@ -1,3 +1,4 @@
+import { EmPartes } from '@/components/ui/em-partes';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { ChevronRight, HandCoins, Loader2 } from 'lucide-react';
@@ -423,10 +424,12 @@ export function MonthlyLedgerBody({
             chips de rateio ganham a linha inteira e passam a mostrar o NOME de
             quem participou, não as duas primeiras letras dele. As iniciais só
             eram decifráveis pelo `title`, que no toque não existe. */}
+        <EmPartes itens={ledger.expenses}>
+          {(visiveis) => (
         <CardsOrTable
           cards={
         <div className="space-y-2">
-          {ledger.expenses.map((exp) => (
+          {visiveis.map((exp) => (
             <DataCard
               key={exp.id}
               onClick={() => openDetail(exp.id)}
@@ -495,7 +498,7 @@ export function MonthlyLedgerBody({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {ledger.expenses.map((exp) => (
+            {visiveis.map((exp) => (
               <TableRow
                 key={exp.id}
                 onClick={() => openDetail(exp.id)}
@@ -570,6 +573,8 @@ export function MonthlyLedgerBody({
         </Table>
           }
         />
+          )}
+        </EmPartes>
         </div>
       </details>
     </>
