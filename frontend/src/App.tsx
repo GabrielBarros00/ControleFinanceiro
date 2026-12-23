@@ -15,37 +15,66 @@ import { ConfirmProvider } from './components/ui/confirm';
 import { ErrorState } from './components/ui/error-state';
 import { ErrorBoundary } from './components/layout/ErrorBoundary';
 import { Button } from './components/ui/button';
+import { precarregarTelas, telaPreguicosa } from './lib/tela-preguicosa';
 
 // Code-splitting por rota: o dashboard carrega no bundle inicial; o resto
 // (em especial o recharts dos relatórios) só quando a rota é visitada
-const CreditCardList = React.lazy(() => import('./components/credit-cards/CreditCardList').then(m => ({ default: m.CreditCardList })));
-const StatementView = React.lazy(() => import('./components/credit-cards/StatementView').then(m => ({ default: m.StatementView })));
-const AmortizationTable = React.lazy(() => import('./components/financing/AmortizationTable').then(m => ({ default: m.AmortizationTable })));
-const ReportsPage = React.lazy(() => import('./pages/Reports/ReportsPage').then(m => ({ default: m.ReportsPage })));
-const SettingsPage = React.lazy(() => import('./pages/Settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
-const MyReportsPage = React.lazy(() => import('./pages/MyReportsPage').then(m => ({ default: m.MyReportsPage })));
-const GlobalLedgerPage = React.lazy(() => import('./pages/GlobalLedgerPage').then(m => ({ default: m.GlobalLedgerPage })));
-const MySettlementsPage = React.lazy(() => import('./pages/MySettlementsPage').then(m => ({ default: m.MySettlementsPage })));
-const PersonalSettingsPage = React.lazy(() => import('./pages/Settings/SettingsPage').then(m => ({ default: m.PersonalSettingsPage })));
-const RecurringTransactionsPage = React.lazy(() => import('./pages/RecurringTransactionsPage').then(m => ({ default: m.RecurringTransactionsPage })));
-const DebtsPage = React.lazy(() => import('./pages/DebtsPage').then(m => ({ default: m.DebtsPage })));
-const TransactionsPage = React.lazy(() => import('./pages/TransactionsPage').then(m => ({ default: m.TransactionsPage })));
-const ImportPage = React.lazy(() => import('./pages/ImportPage').then(m => ({ default: m.ImportPage })));
-const IncomePage = React.lazy(() => import('./pages/IncomePage').then(m => ({ default: m.IncomePage })));
-const LoginPage = React.lazy(() => import('./pages/Auth/LoginPage').then(m => ({ default: m.LoginPage })));
-const RegisterPage = React.lazy(() => import('./pages/Auth/RegisterPage').then(m => ({ default: m.RegisterPage })));
-const ForgotPasswordPage = React.lazy(() => import('./pages/Auth/ForgotPasswordPage').then(m => ({ default: m.ForgotPasswordPage })));
-const ResetPasswordPage = React.lazy(() => import('./pages/Auth/ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })));
-const OAuthConsentPage = React.lazy(() => import('./pages/OAuthConsentPage').then(m => ({ default: m.OAuthConsentPage })));
-const InviteAcceptPage = React.lazy(() => import('./pages/InviteAcceptPage').then(m => ({ default: m.InviteAcceptPage })));
-const WorkspaceHome = React.lazy(() => import('./pages/Home').then(m => ({ default: m.Home })));
-const CommitmentsPage = React.lazy(() => import('./pages/CommitmentsPage').then(m => ({ default: m.CommitmentsPage })));
-const PayablesPage = React.lazy(() => import('./pages/PayablesPage').then(m => ({ default: m.PayablesPage })));
-const AccountsPage = React.lazy(() => import('./pages/AccountsPage'));
-const WorkspacePayablesPage = React.lazy(() => import('./pages/WorkspacePayablesPage').then(m => ({ default: m.WorkspacePayablesPage })));
+const CreditCardList = telaPreguicosa(() => import('./components/credit-cards/CreditCardList').then(m => ({ default: m.CreditCardList })));
+const StatementView = telaPreguicosa(() => import('./components/credit-cards/StatementView').then(m => ({ default: m.StatementView })));
+const AmortizationTable = telaPreguicosa(() => import('./components/financing/AmortizationTable').then(m => ({ default: m.AmortizationTable })));
+const ReportsPage = telaPreguicosa(() => import('./pages/Reports/ReportsPage').then(m => ({ default: m.ReportsPage })));
+const SettingsPage = telaPreguicosa(() => import('./pages/Settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
+const MyReportsPage = telaPreguicosa(() => import('./pages/MyReportsPage').then(m => ({ default: m.MyReportsPage })));
+const GlobalLedgerPage = telaPreguicosa(() => import('./pages/GlobalLedgerPage').then(m => ({ default: m.GlobalLedgerPage })));
+const MySettlementsPage = telaPreguicosa(() => import('./pages/MySettlementsPage').then(m => ({ default: m.MySettlementsPage })));
+const PersonalSettingsPage = telaPreguicosa(() => import('./pages/Settings/SettingsPage').then(m => ({ default: m.PersonalSettingsPage })));
+const RecurringTransactionsPage = telaPreguicosa(() => import('./pages/RecurringTransactionsPage').then(m => ({ default: m.RecurringTransactionsPage })));
+const DebtsPage = telaPreguicosa(() => import('./pages/DebtsPage').then(m => ({ default: m.DebtsPage })));
+const TransactionsPage = telaPreguicosa(() => import('./pages/TransactionsPage').then(m => ({ default: m.TransactionsPage })));
+const ImportPage = telaPreguicosa(() => import('./pages/ImportPage').then(m => ({ default: m.ImportPage })));
+const IncomePage = telaPreguicosa(() => import('./pages/IncomePage').then(m => ({ default: m.IncomePage })));
+const LoginPage = telaPreguicosa(() => import('./pages/Auth/LoginPage').then(m => ({ default: m.LoginPage })));
+const RegisterPage = telaPreguicosa(() => import('./pages/Auth/RegisterPage').then(m => ({ default: m.RegisterPage })));
+const ForgotPasswordPage = telaPreguicosa(() => import('./pages/Auth/ForgotPasswordPage').then(m => ({ default: m.ForgotPasswordPage })));
+const ResetPasswordPage = telaPreguicosa(() => import('./pages/Auth/ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })));
+const OAuthConsentPage = telaPreguicosa(() => import('./pages/OAuthConsentPage').then(m => ({ default: m.OAuthConsentPage })));
+const InviteAcceptPage = telaPreguicosa(() => import('./pages/InviteAcceptPage').then(m => ({ default: m.InviteAcceptPage })));
+const WorkspaceHome = telaPreguicosa(() => import('./pages/Home').then(m => ({ default: m.Home })));
+const CommitmentsPage = telaPreguicosa(() => import('./pages/CommitmentsPage').then(m => ({ default: m.CommitmentsPage })));
+const PayablesPage = telaPreguicosa(() => import('./pages/PayablesPage').then(m => ({ default: m.PayablesPage })));
+const AccountsPage = telaPreguicosa(() => import('./pages/AccountsPage'));
+const WorkspacePayablesPage = telaPreguicosa(() => import('./pages/WorkspacePayablesPage').then(m => ({ default: m.WorkspacePayablesPage })));
 // Área administrativa: lazy como as demais. É a rota que menos gente visita —
 // não faz sentido pagar o custo dela no bundle inicial de todo mundo.
-const AdminPage = React.lazy(() => import('./pages/Admin/AdminPage').then(m => ({ default: m.AdminPage })));
+const AdminPage = telaPreguicosa(() => import('./pages/Admin/AdminPage').then(m => ({ default: m.AdminPage })));
+
+// O arquivo da tela aberta começa a baixar já, junto com a conferência da sessão, e não
+// depois dela. Endereço fora desta lista funciona igual, só sem a partida antecipada.
+precarregarTelas(
+  {
+    '/login': [LoginPage],
+    '/me/accounts': [AccountsPage],
+    '/me/payables': [PayablesPage],
+    '/me/income': [IncomePage],
+    '/me/cards': [CreditCardList, StatementView],
+    '/me/financing': [AmortizationTable],
+    '/me/reports': [MyReportsPage],
+    '/me/ledger': [GlobalLedgerPage],
+    '/me/commitments': [CommitmentsPage],
+    '/me/settlements': [MySettlementsPage],
+    '/me/settings': [PersonalSettingsPage],
+    '/invite/:token': [InviteAcceptPage],
+    '/w/:workspaceId': [WorkspaceHome],
+    '/w/:workspaceId/transactions': [TransactionsPage],
+    '/w/:workspaceId/payables': [WorkspacePayablesPage],
+    '/w/:workspaceId/reports': [ReportsPage],
+    '/w/:workspaceId/settings': [SettingsPage],
+    '/w/:workspaceId/recurring': [RecurringTransactionsPage],
+    '/w/:workspaceId/debts': [DebtsPage],
+    '/w/:workspaceId/import': [ImportPage],
+  },
+  window.location.pathname,
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {

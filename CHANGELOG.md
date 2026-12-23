@@ -11,6 +11,11 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Abertura mais rápida
+
+- Abrir o app direto numa tela, por link, favorito ou ao recarregar, mostra os dados
+  mais cedo: o arquivo da tela baixa enquanto a sessão é conferida, e não depois.
+
 ### Backup com `.env` salvo no Windows
 
 - O `scripts/backup.sh` falhava quando o `.env` tinha quebras de linha do Windows.
