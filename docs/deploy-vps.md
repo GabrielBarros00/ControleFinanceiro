@@ -259,39 +259,40 @@ Backup que nunca foi restaurado não é backup.
 
 O único bump de dependência que o CI não consegue provar. Lá o banco nasce vazio
 a cada execução, então o major passa com folga; num volume já inicializado por
-uma versão anterior o container **recusa-se a subir**:
+uma versão anterior o container **recusa-se a subir** ("there appears to be
+PostgreSQL data in: /var/lib/postgresql/18/docker"). Nada se perde, mas o app fica
+fora do ar até a migração. Por isso, **não rode `docker compose up -d` entre o
+`git pull` que traz o major novo e o script abaixo.**
 
-```
-FATAL:  database files are incompatible with server
-DETAIL: The data directory was initialized by PostgreSQL version 16,
-        which is not compatible with this version 18.
-```
-
-O `PG_VERSION` dentro do volume é o que manda. Confira antes:
-
-```bash
-docker run --rm -v controlefinanceiro_postgres_data:/v:ro alpine cat /v/PG_VERSION
-```
-
-Se bate com a imagem nova, não há o que fazer. Se não bate, escolha um:
+O `scripts/migrar_postgres.sh` faz o dump na versão antiga, restaura na nova e
+compara cada linha de cada tabela, as sequências e o schema. O banco antigo não é
+apagado: fica guardado no mesmo volume.
 
 ```bash
-# A) O volume é descartável (dev, ou instalação sem dado que importe)
-docker compose down
-docker volume rm controlefinanceiro_postgres_data
-docker compose up -d                       # o banco nasce de novo, na versão nova
+./scripts/backup.sh                       # banco e anexos; copie para fora da VPS
+git pull                                  # traz a imagem nova; NÃO suba o stack ainda
 
-# B) Tem dado a preservar — dump na versão ANTIGA, restore na nova
-docker compose exec -T db pg_dumpall -U "$POSTGRES_USER" > /tmp/antes.sql
-docker compose down
-docker volume rm controlefinanceiro_postgres_data
-docker compose up -d db                    # espere ficar healthy
-docker compose exec -T db psql -U "$POSTGRES_USER" -d postgres < /tmp/antes.sql
-docker compose up -d
+./scripts/migrar_postgres.sh --ensaio     # app no ar, nada é alterado
+./scripts/migrar_postgres.sh --migrar     # para o app, migra, confere e religa
+
+docker compose up -d --build              # o restante do deploy, como sempre
 ```
 
-O dump tem de sair **antes** de trocar a imagem: o `pg_dumpall` da versão nova
-não lê um diretório de dados da antiga, que é justamente o problema.
+- O `--ensaio` usa os dados reais num container descartável. Se ele passar, a
+  duração dele é uma boa estimativa de metade da parada do `--migrar`, que repete o
+  ensaio com o app parado antes de trocar o banco.
+- Qualquer diferença ou erro durante a troca devolve o banco antigo e religa o app.
+- O script recusa-se a começar se houver outros bancos, usuários ou ajustes que o
+  dump não levaria, ou se o disco não tiver três vezes o tamanho do banco.
+
+Para desfazer depois de concluída, volte o `docker-compose.yml` à versão anterior e
+rode `./scripts/migrar_postgres.sh --voltar`. **O que foi gravado depois da migração
+não volta junto** (fica guardado no volume, em `<novo>/docker-desfeito-*`), então
+decida isso nas primeiras horas.
+
+Depois de alguns dias sem problema, libere o espaço do banco antigo com o comando
+que o script mostra no fim. Volumes de antes do Postgres 18 têm outro layout, e o
+script não os atende.
 
 ---
 
