@@ -20,6 +20,7 @@
 # sobe (o ensaio está em docs/runbook-deploy.md).
 
 set -euo pipefail
+umask 077 # os arquivos trazem os dados financeiros de todos: só o dono lê
 
 DESTINO="${1:-./backups}"
 RETENCAO_DIAS="${2:-30}"
@@ -28,10 +29,12 @@ CARIMBO="$(date +%F-%H%M)"
 cd "$(dirname "$0")/.."
 
 # O `.env` traz POSTGRES_USER/DB. Lido de forma tolerante: linhas de comentário e
-# valores com `=` no meio (senhas base64) não podem quebrar a leitura.
+# valores com `=` no meio (senhas base64) não podem quebrar a leitura. O `tr` tira o
+# CR de um `.env` salvo no Windows: o Compose o ignora, mas aqui ele virava parte
+# do nome do usuário e o pg_dump falhava com "role does not exist".
 if [ -f .env ]; then
-  POSTGRES_USER="$(grep -E '^POSTGRES_USER=' .env | head -1 | cut -d= -f2- || true)"
-  POSTGRES_DB="$(grep -E '^POSTGRES_DB=' .env | head -1 | cut -d= -f2- || true)"
+  POSTGRES_USER="$(grep -E '^POSTGRES_USER=' .env | head -1 | cut -d= -f2- | tr -d '\r' || true)"
+  POSTGRES_DB="$(grep -E '^POSTGRES_DB=' .env | head -1 | cut -d= -f2- | tr -d '\r' || true)"
 fi
 POSTGRES_USER="${POSTGRES_USER:-cf4}"
 POSTGRES_DB="${POSTGRES_DB:-controle_financeiro}"
@@ -46,7 +49,11 @@ echo "==> Backup $CARIMBO -> $DESTINO"
 # `-Fc` (formato custom) e não SQL puro: permite `pg_restore` seletivo e sai
 # comprimido. `exec -T` porque o cron não tem TTY.
 ARQ_DB="$DESTINO/banco-$CARIMBO.dump"
-docker compose exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc > "$ARQ_DB"
+docker compose exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc > "$ARQ_DB" || {
+  echo "ERRO: o pg_dump falhou. Nenhum backup foi gravado." >&2
+  rm -f "$ARQ_DB" # sem isto ficava um arquivo vazio com cara de backup
+  exit 1
+}
 
 # Um `pg_dump` que falhou no meio AINDA deixa o arquivo criado — o runbook
 # alerta para isso e a conferência era manual ("confira que tem tamanho
