@@ -30,10 +30,10 @@
 # `requirements-dev.txt`, não o compilado.
 
 # --- Web ---
-fastapi==0.168.0
-uvicorn[standard]==0.56.0
-starlette==1.10.0
-python-multipart==0.0.34
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+starlette==1.11.2
+python-multipart==0.0.37
 
 # --- Modelos e validação ---
 pydantic[email]==2.14.4
@@ -41,7 +41,7 @@ pydantic-settings==2.16.4
 # O sqlmodel 0.0.48 infere UTCDateTime para campos datetime. Os models fixam
 # sa_type=DateTime para manter UTC sem tzinfo no banco (ADR 0025), sem migração.
 # tests/test_colunas_de_data.py protege também os campos adicionados depois.
-sqlmodel==0.0.50
+sqlmodel==0.0.51
 SQLAlchemy==2.1.10
 alembic==1.20.1
 
@@ -76,7 +76,7 @@ bcrypt==5.1.0
 # OAuth é NOSSO (`app/services/oauth/`): o do SDK está depreciado, e o login a
 # reaproveitar é o do app. Pin exato: a API de servidor mudou entre as 1.x e as
 # 2.x, e o `app/mcp/server.py` depende da 2.x.
-mcp==2.3.0
+mcp==2.4.0
 
 # --- Infra ---
 httpx==0.29.0
@@ -106,4 +106,4 @@ tzdata==2026.6
 # (são ECDH P-256 + HKDF + AES-GCM, todos na `cryptography` que já está aqui),
 # mas errar um byte de contexto no HKDF não estoura em teste nenhum: o push sai,
 # o serviço aceita, e o navegador descarta em silêncio.
-http-ece==1.2.2
+http-ece==1.2.3
