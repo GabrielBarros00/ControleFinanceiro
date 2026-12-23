@@ -61,7 +61,7 @@ PyJWT[crypto]==2.15.1
 # Este app não usa as APIs PKCS#7 e assina JWT só com HS256, então a
 # explorabilidade aqui é baixa — o que não é motivo para carregar a versão
 # vulnerável, e sim a razão de isto ser um piso e não um pin exato.
-cryptography>=50.0.2
+cryptography>=51.0.1
 # argon2 é o algoritmo primário de senha (ver app/core/security.py). passlib
 # segue apenas para VERIFICAR hashes antigos (pbkdf2_sha256/bcrypt) e permitir o
 # rehash transparente no login; sai daqui quando não houver mais hash legado.
