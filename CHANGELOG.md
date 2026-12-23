@@ -11,6 +11,12 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Backup com `.env` salvo no Windows
+
+- O `scripts/backup.sh` falhava quando o `.env` tinha quebras de linha do Windows.
+  Agora ele funciona nos dois formatos, não deixa arquivo vazio quando o banco
+  recusa a cópia, e só o dono consegue ler o arquivo do banco.
+
 ### Postgres 19
 
 - O banco passa do Postgres 18 para o 19. **Instalação existente precisa migrar os
