@@ -34,10 +34,7 @@ ExpectedVersion = Annotated[
         min_length=6,
         max_length=40,
         pattern=r"^[0-9a-f]+$",
-        description=(
-            "A `version` lida. Se o registro mudou desde então, volta CONFLICT em vez de "
-            "sobrescrever."
-        ),
+        description="A `version` lida; se o registro mudou, volta CONFLICT.",
     ),
 ]
 
