@@ -123,3 +123,27 @@ def test_busca_curta_demais_nao_varre_o_banco(casa):
     assert r.status_code == 422, (
         f"esperava recusa para termo de 1 caractere, veio {r.status_code}"
     )
+
+
+def test_busca_nao_traz_o_que_foi_excluido(casa, db_session):
+    from datetime import datetime, UTC
+    from decimal import Decimal
+
+    from app.models.credit_card import CreditCard
+    from app.models.income import Income
+    from app.models.settlement import Settlement
+
+    dono, outro = casa["u"]["dono"], casa["u"]["member_completo"]
+    agora = datetime.now(UTC)
+    ws_id = client.get("/api/v1/workspaces/", headers=_h(dono)).json()[0]["id"]
+    for sufixo, excluido in (("vivo", None), ("excluido", agora)):
+        titulo = f"Zebra {sufixo}"
+        db_session.add_all([
+            Income(user_id=dono.id, title=titulo, amount=Decimal("10"), received_at=agora, deleted_at=excluido),
+            Settlement(workspace_id=ws_id, from_user_id=dono.id, to_user_id=outro.id,
+                       amount=Decimal("10"), note=titulo, deleted_at=excluido),
+            CreditCard(name=titulo, limit=Decimal("100"), closing_day=1, due_day=10,
+                       owner_user_id=dono.id, deleted_at=excluido),
+        ])
+    db_session.commit()
+    assert _titulos(_buscar(dono, "Zebra")) == ["Zebra vivo"] * 3

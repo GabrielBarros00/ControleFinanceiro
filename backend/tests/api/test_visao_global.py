@@ -40,6 +40,9 @@ def _registra(db_session, nome, email):
     )
     assert res.status_code == 200, res.text
     user = db_session.exec(select(User).where(User.email == email)).first()
+    # Com a posse provada, o convite pode ser aceito pelo aviso do app (ADR 0044)
+    user.email_verified_at = user.created_at
+    db_session.commit()
     headers = _h(user)
     ws = client.get("/api/v1/workspaces/", headers=headers).json()[0]["id"]
     return {"user": user, "headers": headers, "ws": ws}

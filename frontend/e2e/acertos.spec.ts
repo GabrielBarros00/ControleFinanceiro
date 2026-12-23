@@ -93,13 +93,12 @@ test.describe('Acertos — a origem do saldo fecha na tela', () => {
 
     // Bruno entra no espaço da Ana. O convite não adiciona ninguém sozinho —
     // quem já tem conta precisa aceitar (consentimento no convite).
-    const convite = await ctxAna.request.post(`${API}/workspaces/${ws.id}/invites`, {
-      data: { email: bruno.email, role: 'member' },
+    // Por link: conta recém-criada não recebe no app o token do convite por e-mail (ADR 0044).
+    const convite = await ctxAna.request.post(`${API}/workspaces/${ws.id}/invites/link`, {
+      data: { role: 'member' },
     });
     expect(convite.ok(), await convite.text()).toBeTruthy();
-    const avisos = await (await ctxBruno.request.get(`${API}/notifications`)).json();
-    const token = avisos.items.find((n: { invite_token?: string }) => n.invite_token)?.invite_token;
-    expect(token, 'Bruno recebeu o convite').toBeTruthy();
+    const { token } = await convite.json();
     expect((await ctxBruno.request.post(`${API}/invites/accept/${token}`)).ok()).toBeTruthy();
 
     const eu = await (await ctxAna.request.get(`${API}/auth/me`)).json();

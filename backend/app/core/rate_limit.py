@@ -148,7 +148,9 @@ def rate_limit_auth(
     auth_limiter.check(f"{client_ip}:{request.url.path}")
 
 
-def rate_limit_account(db: Session, email: Optional[str], path: str) -> None:
+def rate_limit_account(
+    db: Session, email: Optional[str], path: str, *, aparelho: Optional[str] = None
+) -> None:
     """Segundo balde, chaveado pela CONTA alvo.
 
     O balde por IP não basta sozinho: um IP é barato — botnet, VPN, celular no
@@ -159,6 +161,9 @@ def rate_limit_account(db: Session, email: Optional[str], path: str) -> None:
     Chamado DEPOIS de validar o corpo (precisa do e-mail), então complementa —
     não substitui — o balde por IP. Como o teto daqui é o menor dos dois,
     tentativas repetidas contra a MESMA conta esbarram neste primeiro.
+
+    `aparelho` é um navegador em que a pessoa JÁ entrou (`core/cookies.py`): ele tem
+    cota própria, do mesmo tamanho, e não é barrado pelos erros dos outros.
     """
     if not settings.RATE_LIMIT_ENABLED or not email:
         return
@@ -166,7 +171,8 @@ def rate_limit_account(db: Session, email: Optional[str], path: str) -> None:
         db, account_limiter, "rate_limit_account_per_minute",
         settings.RATE_LIMIT_ACCOUNT_PER_MINUTE,
     )
-    account_limiter.check(f"acct:{email.strip().lower()}:{path}")
+    origem = f":{aparelho}" if aparelho else ""
+    account_limiter.check(f"acct:{email.strip().lower()}:{path}{origem}")
 
 
 # --- Authorization server OAuth dos clientes MCP (ADR 0035) ------------------

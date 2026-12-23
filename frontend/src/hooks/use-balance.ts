@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { components } from '@/types/api.gen';
 
@@ -54,24 +54,35 @@ export function useBalance(month?: string) {
   };
 }
 
-/** Extrato de UMA conta, com saldo corrente linha a linha. */
+const LINHAS_POR_PAGINA = 100;
+
+/** Extrato de UMA conta, do movimento mais recente para o mais antigo, em páginas. */
 export function useAccountStatement(accountId: number | null, month?: string) {
-  const query = useQuery({
+  const query = useInfiniteQuery({
     queryKey: ['account-statement', accountId, month ?? null],
+    initialPageParam: 0,
+    getNextPageParam: (ultima: AccountStatementRead, paginas: AccountStatementRead[]) => {
+      const lidas = paginas.reduce((n, p) => n + (p.entries?.length ?? 0), 0);
+      return (ultima.entries?.length ?? 0) > 0 && lidas < (ultima.total ?? 0) ? lidas : undefined;
+    },
     // `enabled` e não um id falso: uma query desabilitada não é refeita por
     // `refetchQueries`, e disparar com `null` renderia um 404 no console.
     enabled: accountId !== null,
-    queryFn: async (): Promise<AccountStatementRead> => {
+    queryFn: async ({ pageParam }): Promise<AccountStatementRead> => {
       const response = await apiClient.get(
         `/me/payment-accounts/${accountId}/statement`,
-        { params: month ? { month } : undefined },
+        { params: { month, limit: LINHAS_POR_PAGINA, offset: pageParam } },
       );
       return response.data;
     },
   });
 
   return {
-    statement: query.data,
+    statement: query.data?.pages[0],
+    entries: query.data?.pages.flatMap((p) => p.entries ?? []) ?? [],
+    hasMore: query.hasNextPage,
+    loadMore: () => void query.fetchNextPage(),
+    isLoadingMore: query.isFetchingNextPage,
     isLoading: query.isLoading,
     isError: query.isError,
   };

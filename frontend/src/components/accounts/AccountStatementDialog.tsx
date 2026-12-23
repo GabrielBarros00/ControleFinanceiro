@@ -6,6 +6,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { MostrarMais } from '@/components/ui/em-partes';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { parseApiDay } from '@/lib/date';
@@ -30,7 +31,8 @@ export function AccountStatementDialog({
   accountName: string;
   onClose: () => void;
 }) {
-  const { statement, isLoading } = useAccountStatement(accountId);
+  const { statement, entries, hasMore, loadMore, isLoadingMore, isLoading } =
+    useAccountStatement(accountId);
 
   return (
     <Dialog open onOpenChange={onClose}>
@@ -38,13 +40,13 @@ export function AccountStatementDialog({
         <DialogHeader>
           <DialogTitle>Extrato — {accountName}</DialogTitle>
           <DialogDescription>
-            De onde vem cada centavo do saldo, do início até hoje.
+            De onde vem cada centavo do saldo, do movimento mais recente até o saldo inicial.
           </DialogDescription>
         </DialogHeader>
 
         {isLoading && <Skeleton className="h-40 w-full" />}
 
-        {!isLoading && statement && statement.entries.length === 0 && (
+        {!isLoading && statement && entries.length === 0 && (
           <EmptyState
             icon={Receipt}
             title="Nenhum movimento"
@@ -52,12 +54,12 @@ export function AccountStatementDialog({
           />
         )}
 
-        {!isLoading && statement && statement.entries.length > 0 && (
+        {!isLoading && statement && entries.length > 0 && (
           <div className="max-h-[60vh] overflow-y-auto">
             {/* Rolagem própria: um extrato longo não pode empurrar o rodapé do
                 diálogo para fora da tela. */}
             <ul className="divide-y divide-border">
-              {statement.entries.map((linha, i) => (
+              {entries.map((linha, i) => (
                 <li
                   key={`${linha.source}-${linha.reference_id ?? i}`}
                   className="flex items-center justify-between gap-3 py-2"
@@ -95,6 +97,13 @@ export function AccountStatementDialog({
                 </li>
               ))}
             </ul>
+            {hasMore && (
+              <MostrarMais
+                restantes={(statement.total ?? 0) - entries.length}
+                onClick={loadMore}
+                pending={isLoadingMore}
+              />
+            )}
           </div>
         )}
       </DialogContent>

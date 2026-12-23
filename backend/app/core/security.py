@@ -10,7 +10,9 @@ gravados. Quem faz login com hash legado é migrado para argon2 de forma
 transparente (`needs_rehash`), sem pedir nada ao usuário. Quando não restar hash
 legado, passlib pode sair das dependências.
 """
-from typing import Optional, Tuple
+import threading
+from contextlib import contextmanager
+from typing import Iterator, Optional, Tuple
 
 from passlib.context import CryptContext
 
@@ -29,9 +31,37 @@ pwd_context = CryptContext(
 )
 
 
+class ServidorOcupado(Exception):
+    """Trabalho demais na fila: vira 503 com `Retry-After` (`app/api/errors.py`)."""
+
+
+#: Senhas conferidas ao mesmo tempo. Cada uma ocupa 64 MiB e dois núcleos: sem teto,
+#: uns 10 logins por segundo tomavam o processador e a memória do app inteiro. O limite
+#: por IP e por conta não segura isso, porque os logins vêm de vários lugares.
+SENHAS_AO_MESMO_TEMPO = 2
+#: Conferindo + esperando. A espera é curta (décimos de segundo por senha) e precisa
+#: ter fim: quem espera segura uma thread e uma conexão do banco.
+SENHAS_NA_FILA = 8
+
+_fila = threading.BoundedSemaphore(SENHAS_NA_FILA)
+_vagas = threading.BoundedSemaphore(SENHAS_AO_MESMO_TEMPO)
+
+
+@contextmanager
+def _vez_de_conferir() -> Iterator[None]:
+    if not _fila.acquire(blocking=False):
+        raise ServidorOcupado
+    try:
+        with _vagas:
+            yield
+    finally:
+        _fila.release()
+
+
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verifica se a senha em texto plano corresponde ao hash."""
-    return pwd_context.verify(plain_password, hashed_password)
+    with _vez_de_conferir():
+        return pwd_context.verify(plain_password, hashed_password)
 
 
 def verify_and_upgrade_password(
@@ -44,16 +74,18 @@ def verify_and_upgrade_password(
     Só recalcula quando a senha CONFERE — senão daria para forçar trabalho de
     hashing com senha errada.
     """
-    if not pwd_context.verify(plain_password, hashed_password):
-        return False, None
-    if pwd_context.needs_update(hashed_password):
-        return True, pwd_context.hash(plain_password)
-    return True, None
+    with _vez_de_conferir():
+        if not pwd_context.verify(plain_password, hashed_password):
+            return False, None
+        if pwd_context.needs_update(hashed_password):
+            return True, pwd_context.hash(plain_password)
+        return True, None
 
 
 def get_password_hash(password: str) -> str:
     """Gera o hash da senha com o algoritmo primário (argon2id)."""
-    return pwd_context.hash(password)
+    with _vez_de_conferir():
+        return pwd_context.hash(password)
 
 
 # Hash descartável usado para gastar o MESMO tempo de verificação quando o email
@@ -65,4 +97,5 @@ _DUMMY_HASH = pwd_context.hash("senha-inexistente-para-igualar-o-tempo")
 
 def spend_dummy_verification() -> None:
     """Queima o tempo de um verify() para o login não vazar timing."""
-    pwd_context.verify("qualquer-coisa", _DUMMY_HASH)
+    with _vez_de_conferir():
+        pwd_context.verify("qualquer-coisa", _DUMMY_HASH)

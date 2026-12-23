@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 import httpx
 import structlog
 from fastapi import (
-    APIRouter, Cookie, Depends, File, HTTPException, Query, Request, Response, UploadFile, status,
+    APIRouter, BackgroundTasks, Cookie, Depends, File, HTTPException, Query, Request, Response, UploadFile, status,
 )
 from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
@@ -38,18 +38,23 @@ from app.core.security import (
     get_password_hash,
     spend_dummy_verification,
 )
-from app.core.jwt import create_access_token, create_purpose_token, decode_token
+from app.core.jwt import create_purpose_token, decode_token
 from app.core.cookies import (
     set_auth_cookies,
     clear_auth_cookies,
     set_oauth_state_cookie,
     clear_oauth_state_cookie,
+    DEVICE_COOKIE,
+    aparelho_conhecido,
+    marca_aparelho,
 )
 from app.services.session_service import (
     start_session,
     rotate_session,
     revoke_session,
     revoke_all_user_sessions,
+    access_da_sessao,
+    sessao_viva,
     SessionError,
 )
 from app.core.context import set_current_user_id
@@ -57,6 +62,9 @@ from app.services.oauth.tokens import revoke_all_user_grants
 from app.core.rate_limit import rate_limit_account, rate_limit_auth
 from app.models.audit import ActionType
 from app.services.audit_service import AuditService
+from app.services.email_ownership import (
+    assume_conta_pelo_dono, confirma_email, corpo_do_aviso_de_convite,
+)
 from app.services.email_service import EmailService
 from app.services.category_service import seed_default_categories
 from app.services.event_service import publish_event
@@ -213,6 +221,13 @@ def _setup_default_workspace(db: Session, user: User) -> Workspace:
     return workspace
 
 
+def _convite_expirado(invite: WorkspaceInvite, agora: datetime) -> bool:
+    expira = invite.expires_at
+    if expira.tzinfo is None:
+        expira = expira.replace(tzinfo=UTC)
+    return expira < agora
+
+
 def _resolve_pending_invites(
     db: Session, user: User, accept_token: Optional[str] = None
 ) -> None:
@@ -238,14 +253,16 @@ def _resolve_pending_invites(
             WorkspaceInvite.status == InviteStatus.pending,
         )
     ).all()
-    if not invites:
-        return
+    # O token só sai no e-mail do convite: chegar com ele prova a posse do endereço.
+    # Sem a prova, o aviso abaixo não leva o token — quem se cadastrou com o e-mail
+    # de outra pessoa entraria no espaço dela com um clique (ADR 0044).
+    if accept_token and any(
+        invite.token == accept_token and not _convite_expirado(invite, now) for invite in invites
+    ):
+        confirma_email(db, user)
 
     for invite in invites:
-        expires_at = invite.expires_at
-        if expires_at.tzinfo is None:
-            expires_at = expires_at.replace(tzinfo=UTC)
-        if expires_at < now:
+        if _convite_expirado(invite, now):
             continue
 
         if accept_token and invite.token == accept_token:
@@ -272,15 +289,12 @@ def _resolve_pending_invites(
                 if inviter and workspace
                 else "Você tem um convite para um workspace"
             ),
-            body=(
-                # A coluna é String(20): vindo do banco, `role` pode ser str crua
-                # em vez do enum — daí o getattr em vez de `.value` direto.
-                f"Você foi convidado como {getattr(invite.role, 'value', invite.role)}. "
-                "Aceite para começar a ver e lançar as despesas compartilhadas."
-            ),
+            # A coluna é String(20): vindo do banco, `role` pode ser str crua em vez
+            # do enum — daí o getattr em vez de `.value` direto.
+            body=corpo_do_aviso_de_convite(getattr(invite.role, "value", invite.role), user),
             workspace_id=invite.workspace_id,
             workspace_name=workspace.name if workspace else None,
-            invite_token=invite.token,
+            invite_token=invite.token if user.email_verified_at else None,
         )
     db.flush()
 
@@ -312,17 +326,28 @@ async def get_current_user(
         if user_id_str is None:
             raise ValueError("Token sem sub")
         user_id = int(user_id_str)
+        sid = payload.get("sid")
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token inválido ou expirado"
         )
     
-    user = await run_in_threadpool(db.get, User, user_id)
+    # As duas leituras na mesma ida ao pool de threads.
+    user, viva = await run_in_threadpool(
+        lambda: (db.get(User, user_id), sessao_viva(db, user_id, sid))
+    )
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Usuário não encontrado"
+        )
+    # Saiu, trocou a senha ou teve a sessão revogada: o cookie copiado não vale mais,
+    # nem pelos minutos que faltam para o token vencer (ADR 0045).
+    if not viva:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sessão encerrada"
         )
     # Conta desativada/excluída perde acesso imediatamente (não espera o token expirar)
     if user.deleted_at is not None or not user.is_active:
@@ -344,6 +369,10 @@ class LoginRequest(BaseModel):
     email: NormalizedEmailStr
     password: str = Field(..., max_length=72)
 
+#: Só para senha NOVA: quem já tem uma menor continua entrando com ela.
+SENHA_MINIMA = 8
+
+
 class RegisterRequest(BaseModel):
     # Campo desconhecido é RECUSADO (422), não ignorado: a importação de extrato
     # mandava `category_id` que o schema não tinha, o Pydantic o jogava fora calado e
@@ -351,7 +380,7 @@ class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(..., min_length=1, max_length=100)
     email: NormalizedEmail
-    password: str = Field(..., min_length=6, max_length=72)
+    password: str = Field(..., min_length=SENHA_MINIMA, max_length=72)
     # Token do link `/register?invite=<token>`: é o CONSENTIMENTO de entrar
     # naquele workspace. Sem ele, convites pendentes viram só notificação.
     invite_token: Optional[str] = None
@@ -588,31 +617,33 @@ def register(
 def login(
     response: Response,
     login_data: LoginRequest,
-    db: Session = Depends(get_session)
+    db: Session = Depends(get_session),
+    aparelho: Optional[str] = Cookie(None, alias=DEVICE_COOKIE, include_in_schema=False),
 ):
     # Segundo balde, por CONTA: o balde por IP é contornável com
     # X-Forwarded-For forjado (ver rate_limit_account).
-    rate_limit_account(db, login_data.email, "/auth/login")
     user = db.exec(select(User).where(User.email == login_data.email)).first()
-    if not user:
+    # O aparelho em que a pessoa já entrou tem o próprio balde: senão bastava errar a
+    # senha dela dez vezes por minuto, de qualquer lugar, para deixá-la do lado de fora.
+    conhecido = aparelho_conhecido(aparelho, user.id) if user else None
+    rate_limit_account(db, login_data.email, "/auth/login", aparelho=conhecido)
+    # A mesma resposta, no mesmo tempo, para e-mail inexistente, conta só do Google e
+    # senha errada: a diferença dizia a qualquer um quem tem conta aqui.
+    recusado = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Email ou senha incorretos" + (
+            ". Se a conta foi criada com o Google, use o botão 'Entrar com Google'."
+            if _google_configured() else ""
+        ),
+    )
+    if not user or user.password_hash.startswith("!"):
         # Gasta o mesmo tempo de um verify() real: email inexistente respondia
         # na hora e email cadastrado demorava, o que enumerava as contas
         spend_dummy_verification()
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Email ou senha incorretos"
-        )
-    if user.password_hash.startswith("!"):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Esta conta usa login com Google. Use o botão 'Entrar com Google'."
-        )
+        raise recusado
     ok, upgraded_hash = verify_and_upgrade_password(login_data.password, user.password_hash)
     if not ok:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Email ou senha incorretos"
-        )
+        raise recusado
     # Conta desativada/excluída não emite sessão: antes o login devolvia 200 com
     # cookies e só as requisições SEGUINTES é que davam 401 (get_current_user)
     _ensure_account_enabled(user)
@@ -623,10 +654,11 @@ def login(
         user.password_hash = upgraded_hash
         db.add(user)
 
-    access_token = create_access_token(data={"sub": str(user.id)})
     refresh_token = start_session(db, user.id)  # sessão persistida (SEC-004)
+    access_token = access_da_sessao(refresh_token)
 
     set_auth_cookies(response, access_token, refresh_token)
+    marca_aparelho(response, user.id)
     # log_action commita a sessão (a RefreshSession recém-criada persiste junto)
     AuditService.log_action(db, ActionType.login, user_id=user.id, resource_type="User", resource_id=user.id)
 
@@ -831,7 +863,7 @@ def logout(
     refresh_token: Optional[str] = Cookie(None),
 ):
     # Revoga a sessão de refresh (SEC-004): o token copiado deixa de valer
-    revoke_session(db, refresh_token)
+    revoke_session(db, refresh_token, access_token)
     db.commit()
     # Auditoria de logout (best-effort: cookie pode já estar expirado)
     try:
@@ -877,7 +909,7 @@ def refresh_session(
             detail="Sessão expirada"
         )
 
-    new_access = create_access_token(data={"sub": str(user.id)})
+    new_access = access_da_sessao(new_refresh)
     set_auth_cookies(response, new_access, new_refresh)
     db.commit()
     return {"message": "Sessão renovada"}
@@ -889,7 +921,7 @@ class ChangePasswordRequest(BaseModel):
     # a despesa ficava sem categoria (auditoria 2026-09-26, C1/A1).
     model_config = ConfigDict(extra="forbid")
     current_password: str = Field(..., max_length=72)
-    new_password: str = Field(..., min_length=6, max_length=72)
+    new_password: str = Field(..., min_length=SENHA_MINIMA, max_length=72)
 
 
 @router.post("/change-password", response_model=MessageRead)
@@ -904,6 +936,8 @@ def change_password(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Esta conta usa login com Google e não tem senha local."
         )
+    # Sem isto, uma sessão aberta num aparelho alheio dava tentativas sem fim.
+    rate_limit_account(db, current_user.email, "/auth/change-password")
     if not verify_password(data.current_password, current_user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -920,8 +954,8 @@ def change_password(
     # continuaria agindo em nome da pessoa depois de ela "trocar a senha por
     # segurança". Reconectar é um clique no cliente de IA (ADR 0035).
     revoke_all_user_grants(db, current_user.id, "password_change")
-    new_access = create_access_token(data={"sub": str(current_user.id)})
     new_refresh = start_session(db, current_user.id)
+    new_access = access_da_sessao(new_refresh)
     set_auth_cookies(response, new_access, new_refresh)
 
     db.commit()
@@ -942,12 +976,13 @@ class ResetPasswordRequest(BaseModel):
     # a despesa ficava sem categoria (auditoria 2026-09-26, C1/A1).
     model_config = ConfigDict(extra="forbid")
     token: str
-    new_password: str = Field(..., min_length=6, max_length=72)
+    new_password: str = Field(..., min_length=SENHA_MINIMA, max_length=72)
 
 
 @router.post("/forgot-password", dependencies=[Depends(rate_limit_auth)], response_model=MessageRead)
 def forgot_password(
     data: ForgotPasswordRequest,
+    depois: BackgroundTasks,
     db: Session = Depends(get_session)
 ):
     """Sempre retorna 200 para não revelar quais emails estão cadastrados."""
@@ -960,7 +995,9 @@ def forgot_password(
             expires_delta=timedelta(minutes=settings.RESET_TOKEN_EXPIRES_MINUTES),
         )
         reset_link = f"{settings.FRONTEND_URL}/reset-password?token={token}"
-        EmailService.send_password_reset(user.email, reset_link)
+        # Depois da resposta: a conversa com o servidor de e-mail leva segundos, e a
+        # demora só para quem tem conta entregava quem tem.
+        depois.add_task(EmailService.send_password_reset, user.email, reset_link)
 
     return {"message": "Se o email estiver cadastrado, enviaremos as instruções de recuperação."}
 
@@ -990,12 +1027,15 @@ def reset_password(
 
     user.password_hash = get_password_hash(data.new_password)
     db.add(user)
+    confirma_email(db, user)  # o link chegou pelo e-mail da conta
 
     # Recuperação de conta é o caso em que a sessão do atacante PRECISA cair:
     # revoga tudo e limpa os cookies deste navegador (o fluxo termina no login).
     revoke_all_user_sessions(db, user.id)
     revoke_all_user_grants(db, user.id, "password_change")
     clear_auth_cookies(response)
+    # Quem abriu o link provou ser dono da conta: entra mesmo com o balde geral cheio.
+    marca_aparelho(response, user.id)
 
     db.commit()
     return {"message": "Senha redefinida com sucesso"}
@@ -1148,7 +1188,8 @@ def google_callback(
     # O Google pode devolver o e-mail com a caixa que o usuário digitou no
     # cadastro dele — normaliza para casar com a conta local.
     email = normalize_email(info.get("email"))
-    if not email or info.get("email_verified") is False:
+    # Só `True` serve: campo ausente não é prova de que o e-mail foi verificado.
+    if not email or info.get("email_verified") is not True:
         return fail("google_email_nao_verificado")
 
     user = db.exec(select(User).where(User.email == email)).first()
@@ -1175,6 +1216,7 @@ def google_callback(
             # pode ser um endereço do Google, e obrigá-lo a criar senha local só
             # para nascer superadmin seria uma exigência sem motivo.
             platform_role=PlatformRole.superadmin if e_bootstrap else PlatformRole.user,
+            email_verified_at=datetime.now(UTC),
         )
         db.add(user)
         db.flush()
@@ -1202,6 +1244,8 @@ def google_callback(
     elif user.deleted_at is not None or not user.is_active:
         # Mesma regra do login local: conta desativada não recebe sessão
         return fail("conta_desativada")
+    elif user.email_verified_at is None:
+        assume_conta_pelo_dono(db, user, OAUTH_PASSWORD_SENTINEL)
 
     # A foto do Google, uma vez só. `info["picture"]` chegava em toda resposta do
     # userinfo desde sempre e era simplesmente descartado — quem entrava com o
@@ -1215,9 +1259,10 @@ def google_callback(
     redirect = RedirectResponse(
         f"{settings.FRONTEND_URL.rstrip('/')}{destino}" if destino else settings.FRONTEND_URL
     )
-    access_token = create_access_token(data={"sub": str(user.id)})
     refresh_token = start_session(db, user.id)  # sessão persistida (SEC-004)
+    access_token = access_da_sessao(refresh_token)
     set_auth_cookies(redirect, access_token, refresh_token)
+    marca_aparelho(redirect, user.id)
     clear_oauth_state_cookie(redirect)  # nonce é de uso único
     AuditService.log_action(db, ActionType.login, user_id=user.id, resource_type="User", resource_id=user.id)
     return redirect

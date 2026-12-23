@@ -409,8 +409,13 @@ class AccountBalanceService:
         *,
         desde: Optional[datetime] = None,
         ate: Optional[datetime] = None,
+        limit: Optional[int] = None,
+        offset: int = 0,
     ) -> Dict[str, Any]:
         """O extrato da conta com SALDO CORRENTE linha a linha.
+
+        Sem `limit`, tudo em ordem cronológica. Com `limit`, uma página a partir do
+        movimento MAIS RECENTE; o saldo de cada linha é o mesmo nos dois casos.
 
         É a resposta da última pergunta do pedido — *"por que o saldo atual é
         exatamente esse valor?"*. Cada linha traz o quanto somou e quanto o saldo
@@ -461,7 +466,8 @@ class AccountBalanceService:
             "opening_amount": abertura.amount if abertura else None,
             "opening_on": corte,
             "balance": corrente if abertura else None,
-            "entries": linhas,
+            "entries": linhas[::-1][offset : offset + limit] if limit is not None else linhas,
+            "total": len(linhas),
         }
 
     # ---- Escrita -------------------------------------------------------------

@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { AlertTriangle, CalendarClock, CheckCircle2, Repeat, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { EmPartes } from '@/components/ui/em-partes';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -231,8 +232,10 @@ export function PayablesList({
                   {grupo.itens.length} {grupo.itens.length === 1 ? 'conta' : 'contas'}
                 </span>
               </div>
+              <EmPartes itens={grupo.itens}>
+                {(visiveis) => (
               <ul className="divide-y divide-border">
-                {grupo.itens.map((item) => {
+                {visiveis.map((item) => {
                   const marcada = selecionadas.includes(item.transaction_id);
                   const rotulo = `${item.title} — ${fmt(item.converted_amount ?? item.amount)}`;
                   return (
@@ -306,6 +309,8 @@ export function PayablesList({
                   );
                 })}
               </ul>
+                )}
+              </EmPartes>
             </section>
           ))}
         </div>
@@ -333,8 +338,10 @@ export function PayablesList({
               {payables?.upcoming?.length}
             </span>
           </div>
+          <EmPartes itens={payables?.upcoming ?? []}>
+            {(visiveis) => (
           <ul className="divide-y divide-border">
-            {(payables?.upcoming ?? []).map((item) => (
+            {visiveis.map((item) => (
               <li
                 key={item.transaction_id}
                 className="flex items-start justify-between gap-3 px-4 py-3"
@@ -368,6 +375,8 @@ export function PayablesList({
               </li>
             ))}
           </ul>
+            )}
+          </EmPartes>
         </section>
       )}
 

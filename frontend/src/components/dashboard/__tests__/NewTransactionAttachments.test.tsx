@@ -131,4 +131,18 @@ describe('NewTransactionDialog — anexos na criação', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar despesa' }));
     await waitFor(() => expect(payloadSent).toBe(true));
   });
+
+  it('não busca a lista de lançamentos: o diálogo fica montado em todas as telas', async () => {
+    const buscas: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'GET' && new URL(request.url).pathname.endsWith('/transactions/')) {
+        buscas.push(request.url);
+      }
+    });
+    renderForm();
+    await screen.findByLabelText('Enviar anexo');
+    await new Promise((r) => setTimeout(r, 50));
+    server.events.removeAllListeners();
+    expect(buscas).toEqual([]);
+  });
 });

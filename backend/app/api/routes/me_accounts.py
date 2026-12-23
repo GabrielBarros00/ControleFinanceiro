@@ -14,7 +14,7 @@ from datetime import datetime, UTC
 from decimal import Decimal
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import ConfigDict, BaseModel, Field
 from sqlmodel import Session, select
 
@@ -301,6 +301,9 @@ def adjust_balance(
 def account_statement(
     account_id: int,
     month: Optional[str] = None,
+    # Com `limit`, vem uma página a partir do movimento mais recente.
+    limit: Optional[int] = Query(default=None, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
@@ -319,5 +322,5 @@ def account_statement(
         except InvalidMonth as exc:
             raise HTTPException(status_code=400, detail=str(exc))
     return AccountBalanceService.statement(
-        session, current_user.id, account, desde=desde, ate=ate
+        session, current_user.id, account, desde=desde, ate=ate, limit=limit, offset=offset
     )

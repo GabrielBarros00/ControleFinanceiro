@@ -361,8 +361,8 @@ function SecurityTab() {
   const [message, setMessage] = React.useState<{ ok: boolean; text: string } | null>(null);
 
   const changePassword = async () => {
-    if (newPass.length < 6) {
-      setMessage({ ok: false, text: 'A nova senha deve ter pelo menos 6 caracteres.' });
+    if (newPass.length < 8) {
+      setMessage({ ok: false, text: 'A nova senha deve ter pelo menos 8 caracteres.' });
       return;
     }
     if (newPass !== confirmPass) {

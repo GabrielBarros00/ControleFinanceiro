@@ -226,8 +226,17 @@ class CashFlowService:
         divergirem numa borda de mês. `target_month` sobrevive na assinatura por
         compatibilidade: a janela é que manda.
         """
-        movimentos = CashFlowService.list_movements(db, user_id, destino, inicio, fim)
+        return CashFlowService.agrega(
+            CashFlowService.list_movements(db, user_id, destino, inicio, fim)
+        )
 
+    @staticmethod
+    def agrega(movimentos: List[CashMovement]) -> Dict[str, Any]:
+        """Os totais de UM mês a partir das linhas dele, venham de onde vierem.
+
+        Separado de `get_month` para a série de meses ler o período numa consulta só
+        (`OverviewService._ler_periodo`) e continuar somando pela mesma regra.
+        """
         excluidos = 0
         entrada = ZERO
         saida = ZERO
@@ -569,7 +578,7 @@ class CashFlowService:
 
         Fora das seis consultas de propósito: `get_month` não desenha nome
         nenhum, e juntar `Workspace` e `User` em toda fonte seria custo puro no
-        caminho que mais roda (`get_series` chama `get_month` 12 vezes).
+        caminho que mais roda (`get_series` lê até 12 meses de uma vez).
         """
         from app.models.user import User
         from app.models.workspace import Workspace
