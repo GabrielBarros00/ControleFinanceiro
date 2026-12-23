@@ -38,10 +38,7 @@ IdempotencyKey = Annotated[
         min_length=8,
         max_length=100,
         pattern=r"^[A-Za-z0-9._:-]+$",
-        description=(
-            "UUID novo por pedido. Repita a MESMA chave só ao reenviar a mesma chamada após erro "
-            "de rede: nada é criado em dobro."
-        ),
+        description="UUID novo por pedido; repita a MESMA só ao reenviar a mesma chamada após erro de rede.",
     ),
 ]
 
@@ -51,7 +48,7 @@ ConfirmationToken = Annotated[
         min_length=20,
         max_length=128,
         pattern=r"^cfm_cf_[A-Za-z0-9_-]+$",
-        description="O `confirmation_token` devolvido pela prévia (transactions_bulk_preview).",
+        description="O `confirmation_token` de transactions_bulk_preview.",
     ),
 ]
 
@@ -84,12 +81,12 @@ def membership_for_write(call: ToolCall, workspace_id: int) -> WorkspaceMembersh
 # --- Divisão --------------------------------------------------------------------
 
 class ShareIn(ToolInput):
-    """A parte de UMA pessoa numa divisão desigual. Valor OU percentual."""
+    """Parte de UMA pessoa: valor OU percentual."""
 
     person: Optional[str] = Field(None, max_length=120, description="Nome da pessoa (ou \"eu\").")
     person_id: Optional[int] = None
-    amount: Optional[MoneyIn] = Field(None, description="Valor fixo da parte desta pessoa.")
-    percent: Optional[PercentIn] = Field(None, description="Percentual do total desta pessoa.")
+    amount: Optional[MoneyIn] = Field(None, description="Valor da parte.")
+    percent: Optional[PercentIn] = Field(None, description="Percentual do total.")
 
     @model_validator(mode="after")
     def _um_de_cada(self):
@@ -110,13 +107,13 @@ class DivisionIn(ToolInput):
     paid_by_id: Optional[int] = None
     account: Optional[str] = Field(
         None, max_length=120,
-        description="Conta de onde saiu o dinheiro (só quando quem pagou foi você; não use para cartão).",
+        description="Conta de onde saiu (só se você pagou; não use para cartão).",
     )
     account_id: Optional[int] = None
     split_with: Optional[List[str]] = Field(
         None, max_length=20,
         description=(
-            "Divide em partes IGUAIS entre você e estas pessoas (nomes de membros do espaço). "
+            "Partes IGUAIS entre você e estes membros do espaço. "
             "Ex.: [\"João\"] = metade sua, metade do João."
         ),
     )
@@ -124,7 +121,7 @@ class DivisionIn(ToolInput):
     split: Optional[List[ShareIn]] = Field(
         None, min_length=1, max_length=20,
         description=(
-            "Divisão desigual: a parte de CADA participante (inclua você, se tiver parte). "
+            "Divisão desigual: a parte de CADA um (inclua você, se tiver parte). "
             "Todas por valor (somando o total) ou todas por percentual (somando 100)."
         ),
     )

@@ -20,7 +20,8 @@ Por isso aqui **nada é consultado sem o predicado da lista de origem**:
   aplicado espaço a espaço com o membership daquele espaço;
 - renda → `Income.user_id == eu` (renda é pessoal, ADR 0021);
 - acerto → só aqueles em que eu sou uma das pontas;
-- fatura → só de cartão meu (`owner_user_id`), que é como `me_cards` faz.
+- fatura → só de cartão meu (`owner_user_id`), que é como `me_cards` faz;
+- em todas, `deleted_at IS NULL`: o que foi excluído não volta pela busca.
 
 `tests/security/test_busca_respeita_visibilidade.py` tranca cada uma dessas
 linhas, e foi escrito antes desta rota existir.
@@ -129,6 +130,7 @@ def buscar(
     rendas = session.exec(
         select(Income)
         .where(Income.user_id == user.id)
+        .where(Income.deleted_at.is_(None))
         .where(casa(Income.title))
         .order_by(Income.received_at.desc())
         .limit(LIMITE_POR_TIPO)
@@ -150,6 +152,7 @@ def buscar(
             Settlement.from_user_id == user.id,
             Settlement.to_user_id == user.id,
         ))
+        .where(Settlement.deleted_at.is_(None))
         .where(casa(Settlement.note))
         .order_by(Settlement.created_at.desc())
         .limit(LIMITE_POR_TIPO)
@@ -171,6 +174,7 @@ def buscar(
     cartoes = session.exec(
         select(CreditCard)
         .where(CreditCard.owner_user_id == user.id)
+        .where(CreditCard.deleted_at.is_(None))
         .where(casa(CreditCard.name))
         .limit(LIMITE_POR_TIPO)
     ).all()

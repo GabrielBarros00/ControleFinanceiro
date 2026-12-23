@@ -5,6 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from app.domain.dates import civil_instant
+from app.domain.money import valor_importado
 
 class CSVColumnMapping(BaseModel):
     date_column: str
@@ -83,6 +84,11 @@ class CSVParserService:
                     "line": line_no,
                     "reason": f"valor '{raw_amount.strip()}' não é um número válido",
                 })
+                continue
+
+            amount, motivo = valor_importado(amount)
+            if motivo:
+                skipped.append({"line": line_no, "reason": f"{motivo} ('{raw_amount.strip()[:40]}')"})
                 continue
 
             if mapping.keep_sign:

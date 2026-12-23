@@ -13,6 +13,7 @@ from app.domain.access_policy import (
     scope_transactions,
 )
 from app.domain.dates import month_key_local
+from app.domain.money import valor_importado
 from app.domain.settlement import resolve_settled_at
 from app.models.workspace import WorkspaceMembership, WorkspaceRole
 from app.models.transaction import (
@@ -529,6 +530,10 @@ def bulk_create_transactions(
             amount = Decimal(str(tx_data.get("total_amount", "0.00")))
         except (ArithmeticError, TypeError):
             skipped.append({"index": index, "title": title, "reason": "valor não é um número válido"})
+            continue
+        amount, motivo = valor_importado(amount)
+        if motivo:
+            skipped.append({"index": index, "title": title, "reason": motivo})
             continue
         if amount <= 0:
             skipped.append({"index": index, "title": title, "reason": "valor deve ser positivo"})

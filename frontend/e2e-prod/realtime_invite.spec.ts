@@ -23,24 +23,15 @@ test.describe('Stack de produção: tempo real e convite por link', () => {
 
     const sharedWsName = `Compartilhado ${ts}`;
     await contextA.request.put(`${API}/workspaces/${wsA.id}`, { data: { name: sharedWsName } });
-    const invite = await contextA.request.post(`${API}/workspaces/${wsA.id}/invites`, {
-      data: { email: `rt_b_${ts}@teste.com`, role: 'member' },
+    // Convidar não adiciona ninguém: é preciso ACEITAR, senão B nunca vira membro e o
+    // switcher não teria o espaço para escolher. Por link, porque uma conta recém-criada
+    // não recebe no app o token do convite por e-mail (ADR 0044).
+    const convite = await contextA.request.post(`${API}/workspaces/${wsA.id}/invites/link`, {
+      data: { role: 'member' },
     });
-    // `invite_sent`, não `member_added`: convidar por e-mail deixou de adicionar
-    // ninguém direto (consentimento no convite). O spec ficou preso na resposta
-    // antiga e falhava AQUI, antes de chegar em qualquer asserção de WebSocket —
-    // que é o que ele existe para testar.
-    expect((await invite.json()).status).toBe('invite_sent');
-
-    // E, por consequência, é preciso ACEITAR: sem isto B nunca vira membro e o
-    // switcher do sidebar não teria o workspace compartilhado para escolher.
-    // O token chega na notificação dentro do app.
-    const avisos = await (await contextB.request.get(`${API}/notifications`)).json();
-    const convite = avisos.items.find((n: { invite_token?: string }) => n.invite_token);
-    expect(convite, 'B recebeu a notificação do convite').toBeTruthy();
-    expect(
-      (await contextB.request.post(`${API}/invites/accept/${convite.invite_token}`)).ok(),
-    ).toBeTruthy();
+    expect(convite.ok(), await convite.text()).toBeTruthy();
+    const { token } = await convite.json();
+    expect((await contextB.request.post(`${API}/invites/accept/${token}`)).ok()).toBeTruthy();
 
     const pageA = await contextA.newPage();
     const pageB = await contextB.newPage();

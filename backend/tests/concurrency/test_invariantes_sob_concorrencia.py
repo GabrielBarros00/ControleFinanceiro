@@ -464,6 +464,35 @@ def _compra_no_cartao(session: Session, base, card_id: int, quando, valor: str, 
 
 
 @precisa_de_mvcc
+def test_compras_simultaneas_na_fatura_nova_nao_se_perdem(fatura_aberta):
+    """As N compras não encontram a fatura do mês e as N tentam criá-la. Só uma
+    consegue; as outras batiam em `uq_statement_card_month`, respondiam 500 e a
+    compra se perdia (56 de 64 no teste de dezembro de 2026)."""
+    engine = fatura_aberta["engine"]
+    card_id = fatura_aberta["card_id"]
+    quando = fatura_aberta["quando"] + timedelta(days=62)
+
+    def comprar(session: Session):
+        return _compra_no_cartao(session, fatura_aberta, card_id, quando, "10.00", "Junto").id
+
+    resultados = _em_paralelo(
+        engine, comprar,
+        aquecer=lambda session: CreditCardService.resolve_statement_target(
+            session, session.get(CreditCard, card_id), quando
+        ),
+    )
+
+    erros = [r for r in resultados if isinstance(r, Exception)]
+    assert not erros, erros
+    with Session(engine) as session:
+        compras = session.exec(select(Transaction).where(Transaction.title == "Junto")).all()
+        faturas = session.exec(select(CardStatement).where(CardStatement.card_id == card_id)).all()
+    assert len(compras) == THREADS
+    assert len({c.statement_id for c in compras}) == 1
+    assert len(faturas) == 2
+
+
+@precisa_de_mvcc
 def test_fechar_a_fatura_durante_uma_compra_nao_deixa_a_compra_fora_do_total(fatura_aberta, monkeypatch):
     """A compra resolve a fatura aberta e só commita depois; se o fechamento entra
     nesse intervalo, a compra ficava gravada numa fatura FECHADA cujo total

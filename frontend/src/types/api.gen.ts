@@ -3383,6 +3383,11 @@ export interface components {
              * @default []
              */
             entries: components["schemas"]["StatementLine"][];
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
         };
         /** AccountUndoResult */
         AccountUndoResult: {
@@ -3925,14 +3930,20 @@ export interface components {
         };
         /** Body_enviar_anexo_pelo_link_api_v1_mcp_uploads_post */
         Body_enviar_anexo_pelo_link_api_v1_mcp_uploads_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_parse_account_statement_api_v1_me_imports_parse_post */
         Body_parse_account_statement_api_v1_me_imports_parse_post: {
             /** Account Id */
             account_id: number;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Date Column */
             date_column: string;
@@ -3960,7 +3971,10 @@ export interface components {
         };
         /** Body_parse_csv_api_v1_workspaces__workspace_id__imports_parse_post */
         Body_parse_csv_api_v1_workspaces__workspace_id__imports_parse_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Date Column */
             date_column: string;
@@ -3991,12 +4005,18 @@ export interface components {
         };
         /** Body_upload_attachment_api_v1_workspaces__workspace_id__transactions__transaction_id__attachments_post */
         Body_upload_attachment_api_v1_workspaces__workspace_id__transactions__transaction_id__attachments_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_avatar_api_v1_auth_me_avatar_put */
         Body_upload_avatar_api_v1_auth_me_avatar_put: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** BreakdownItem */
@@ -12173,6 +12193,8 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string | null;
+                limit?: number | null;
+                offset?: number;
             };
             header?: never;
             path: {

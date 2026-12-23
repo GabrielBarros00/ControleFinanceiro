@@ -59,6 +59,8 @@ class User(UserBase, table=True):
         default_factory=lambda: f"usr_{secrets.token_hex(12)}",
         sa_column=Column(String(32), nullable=False, unique=True, index=True),
     )
+    # Quando a pessoa provou que o e-mail é dela. Nulo = ainda não provou (ADR 0044).
+    email_verified_at: Optional[datetime] = Field(default=None, sa_type=DateTime)
     needs_onboarding: bool = Field(default=True)
     # Papel no SITE (ADR 0026). `server_default` é o valor FECHADO: conta nova —
     # venha de cadastro, convite ou OAuth — nasce sem poder nenhum de plataforma,

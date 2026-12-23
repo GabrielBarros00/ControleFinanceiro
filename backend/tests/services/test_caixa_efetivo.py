@@ -346,6 +346,35 @@ def test_serie_devolve_um_ponto_por_mes_pedido(db_session, cenario):
     }
 
 
+def test_serie_bate_com_cada_mes_e_nao_consulta_mais_por_mes(db_session, cenario):
+    """A série lê o período de uma vez. Os números têm de ser os do mês avulso, e
+    pedir 12 meses não pode custar mais consultas do que pedir 2."""
+    from sqlalchemy import event
+
+    alice = cenario["alice"].id
+    contagem = []
+
+    def _conta(*_args):
+        contagem.append(1)
+
+    motor = db_session.get_bind()
+    event.listen(motor, "before_cursor_execute", _conta)
+    try:
+        custo = {}
+        for meses in (2, 12):
+            contagem.clear()
+            serie = OverviewService.get_series(db_session, alice, months=meses, currency="BRL")
+            custo[meses] = len(contagem)
+    finally:
+        event.remove(motor, "before_cursor_execute", _conta)
+    assert custo[12] == custo[2]
+
+    for ponto in serie["months"]:
+        ano, mes = map(int, ponto["month"].split("-"))
+        avulso = OverviewService.get_overview(db_session, alice, date(ano, mes, 1), currency="BRL")
+        assert ponto == {chave: avulso[chave] for chave in ponto}
+
+
 def test_duas_parcelas_no_mesmo_mes_so_a_sem_lancamento_conta(db_session, cenario):
     """As duas situações no MESMO conjunto de dados.
 
