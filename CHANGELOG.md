@@ -11,6 +11,11 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Conexão segura obrigatória
+
+- No site publicado pelo Cloudflare Tunnel, o navegador passa a usar sempre HTTPS
+  depois da primeira visita. O acesso direto pela rede local não muda.
+
 ### Backup com `.env` salvo no Windows
 
 - O `scripts/backup.sh` falhava quando o `.env` tinha quebras de linha do Windows.

@@ -233,3 +233,14 @@ def test_backend_recriado_com_outro_ip_volta_a_ser_achado():
     assert "resolver 127.0.0.11 valid=5s ipv6=off;" in config
     assert "set $app_backend http://backend:8000;" in config
     assert "proxy_pass http://" not in config
+
+
+def test_hsts_so_para_quem_chegou_por_https():
+    """No HTTP direto da rede local, o header prenderia a pessoa num HTTPS que não existe."""
+    config = NGINX.read_text(encoding="utf-8")
+
+    bloco = re.search(r"map \$trusted_forwarded_proto \$hsts_por_esquema \{(?P<corpo>[^}]*)\}", config)
+    assert bloco
+    assert 'default "";' in bloco.group("corpo")
+    assert 'https "max-age=31536000";' in bloco.group("corpo")
+    assert "add_header Strict-Transport-Security $hsts_por_esquema always;" in config
