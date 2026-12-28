@@ -251,6 +251,29 @@ crontab -e
 banco não sobrevive ao evento que costuma exigir backup. `rclone`, `scp` para
 casa, ou o snapshot do provedor — qualquer um serve, desde que seja outro lugar.
 
+#### Cópia fora do servidor (Google Drive ou outra nuvem)
+
+O `scripts/enviar_backup.sh` manda os backups para uma nuvem com o
+[rclone](https://rclone.org), **criptografados antes de sair**. O `.env` não vai: guarde
+uma cópia dele, e a senha da criptografia, num gerenciador de senhas.
+
+1. Crie o seu próprio acesso no Google Cloud, seguindo
+   [o guia do rclone](https://rclone.org/drive/#making-your-own-client-id), com estas
+   diferenças: em *Data Access*, só o escopo `drive.file` (o rclone enxerga apenas o que
+   ele mesmo criou, nunca o resto do Drive), e **publique o app**. Em modo de teste, o
+   acesso vence em 7 dias, e o envio para.
+2. Num computador com navegador, autorize:
+   `rclone config create cf-drive drive scope=drive.file client_id=ID client_secret=SEGREDO`.
+3. No servidor, em `~/.config/controle-financeiro/rclone.conf` (`chmod 600`), copie a
+   seção `[cf-drive]` e crie por cima dela o remoto criptografado `cf-backup`:
+   `rclone config create cf-backup crypt remote=cf-drive:controle-financeiro password=SENHA --obscure`.
+4. Acrescente o envio à linha do cron, depois do backup:
+   `&& ./scripts/enviar_backup.sh /pasta/dos/backups cf-backup:`.
+
+O script recusa um remoto sem criptografia, confere cada arquivo depois de enviar e
+apaga da nuvem só o que passou de 30 dias. Para restaurar, `rclone copy cf-backup: pasta`
+devolve os arquivos abertos.
+
 E, uma vez por mês, **restaure** o dump mais recente num banco descartável para
 confirmar que ele presta (o ensaio está no [runbook](runbook-deploy.md#2-ensaie-a-migração-numa-cópia)).
 Backup que nunca foi restaurado não é backup.
