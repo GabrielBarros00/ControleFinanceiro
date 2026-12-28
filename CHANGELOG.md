@@ -11,6 +11,12 @@ segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Cópia do backup fora do servidor
+
+- O novo `scripts/enviar_backup.sh` guarda os backups numa nuvem, como o Google Drive,
+  criptografados antes de sair do servidor
+  ([como configurar](docs/deploy-vps.md#cópia-fora-do-servidor-google-drive-ou-outra-nuvem)).
+
 ### Conexão segura obrigatória
 
 - No site publicado pelo Cloudflare Tunnel, o navegador passa a usar sempre HTTPS
